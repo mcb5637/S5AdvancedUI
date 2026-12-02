@@ -5,6 +5,31 @@
 	<MainmenuPath>Data/ModPack/AdvancedUI/MainmenuLoader.lua</MainmenuPath>
 	<Version>1.0.0</Version>
 	<Description>Advanced UI</Description>
+	<Override>Bugfixes</Override>
+	<Settings>
+		<Key>EntityStats</Key>
+		<Name>@center|Statistics</Name>
+		<Tooltip>Show extra unit statistics like Exploration and Refiner rates.</Tooltip>
+		<Options>true</Options>
+		<Options>false</Options>
+		<UI>true</UI>
+	</Settings>
+	<Settings>
+		<Key>RangeMarker</Key>
+		<Name>@center|Range Markers</Name>
+		<Tooltip>Mark units maximum range in the world.</Tooltip>
+		<Options>true</Options>
+		<Options>false</Options>
+		<UI>true</UI>
+	</Settings>
+	<Settings>
+		<Key>ProductionQueue</Key>
+		<Name>@center|Global Queue</Name>
+		<Tooltip>Show global production queue</Tooltip>
+		<Options>true</Options>
+		<Options>false</Options>
+		<UI>true</UI>
+	</Settings>
 	<DataMod>true</DataMod>
 	<ScriptMod>true</ScriptMod>
 	<MainmenuMod>true</MainmenuMod>

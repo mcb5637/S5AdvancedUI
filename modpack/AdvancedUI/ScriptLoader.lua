@@ -752,11 +752,2658 @@ function AdvancedUI.ShowColorChange(pid)
 	return false
 end
 
+---@return boolean
+function AdvancedUI.ShowExtendedInfo()
+	return XGUIEng.IsModifierPressed(Keys.ModifierControl) == 1
+end
+
+function AdvancedUI.GUIUpdate_SelectionGeneric()
+	AdvancedUI.GUIUpdate_SelectionGenericBackup()
+	local sel = GUI.GetSelectedEntity()
+	if not sel then
+		return
+	end
+	local top = Logic.GetFoundationTop(sel)
+	local ty = Logic.GetEntityType(sel)
+
+	--- 0 undefined, 1 leader, 2 tower, 3 serf, 4 settler, 5 hero, 6 cannon, 7 refiner/mine, 8 worker, 9 worker refiner/mine
+	local layout = 0
+	local leaderRange = false
+	if Logic.IsEntityInCategory(sel, EntityCategories.Leader) == 1 then
+		layout = 1
+		leaderRange = Logic.IsEntityInCategory(sel, EntityCategories.LongRange) == 1
+	elseif Logic.IsHero(sel) == 1 then
+		layout = 5
+		leaderRange = Logic.IsEntityInCategory(sel, EntityCategories.LongRange) == 1
+	elseif Logic.IsEntityInCategory(sel, EntityCategories.Cannon) == 1 then
+		layout = 6
+		leaderRange = true
+	elseif ty == Entities.PU_Serf then
+		layout = 3
+	elseif Logic.IsBuilding(sel) == 1 and IsValid(top) then
+		layout = 2
+	elseif Logic.IsWorker(sel) == 1 then
+		if CppLogic.Entity.HasTrackedResources(sel) then
+			layout = 9
+		else
+			layout = 8
+		end
+	elseif Logic.IsSettler(sel) == 1 then
+		layout = 4
+	elseif Logic.IsBuilding(sel) == 1 and (AdvancedUI.IsMine(sel) or AdvancedUI.IsRefiner(sel)) then
+		layout = 7
+	end
+
+	if layout == 1 or layout == 5 or layout == 6 then
+		XGUIEng.ShowWidget("DetailsSpeed", 1)
+		if leaderRange then
+			XGUIEng.ShowWidget("DetailsRange", 1)
+		else
+			XGUIEng.ShowWidget("DetailsRange", 0)
+		end
+		XGUIEng.ShowWidget("DetailsResources", 0)
+		XGUIEng.ShowWidget("DetailsWorktime", 0)
+		XGUIEng.ShowWidget("DetailsMotivation", 0)
+		XGUIEng.ShowWidget("DetailsExploration", 1)
+	elseif layout == 3 or layout == 4 then
+		XGUIEng.ShowWidget("DetailsSpeed", 1)
+		XGUIEng.ShowWidget("DetailsRange", 0)
+		XGUIEng.ShowWidget("DetailsResources", 0)
+		XGUIEng.ShowWidget("DetailsWorktime", 0)
+		XGUIEng.ShowWidget("DetailsMotivation", 0)
+		XGUIEng.ShowWidget("DetailsExploration", 1)
+	elseif layout == 2 then
+		XGUIEng.ShowWidget("DetailsSpeed", 0)
+		XGUIEng.ShowWidget("DetailsRange", 1)
+		XGUIEng.ShowWidget("DetailsResources", 0)
+		XGUIEng.ShowWidget("DetailsWorktime", 0)
+		XGUIEng.ShowWidget("DetailsMotivation", 0)
+		XGUIEng.ShowWidget("DetailsExploration", 1)
+	elseif layout == 7 then
+		XGUIEng.ShowWidget("DetailsSpeed", 0)
+		XGUIEng.ShowWidget("DetailsRange", 0)
+		XGUIEng.ShowWidget("DetailsResources", 1)
+		XGUIEng.ShowWidget("DetailsWorktime", 0)
+		XGUIEng.ShowWidget("DetailsMotivation", 0)
+		XGUIEng.ShowWidget("DetailsExploration", 1)
+	elseif layout == 8 or layout == 9 then
+		XGUIEng.ShowWidget("DetailsSpeed", 0)
+		XGUIEng.ShowWidget("DetailsRange", 0)
+		XGUIEng.ShowWidget("DetailsResources", layout == 9 and 1 or 0)
+		XGUIEng.ShowWidget("DetailsWorktime", 1)
+		XGUIEng.ShowWidget("DetailsMotivation", 1)
+		XGUIEng.ShowWidget("DetailsExploration", 1)
+	else
+		XGUIEng.ShowWidget("DetailsSpeed", 0)
+		XGUIEng.ShowWidget("DetailsRange", 0)
+		XGUIEng.ShowWidget("DetailsResources", 0)
+		XGUIEng.ShowWidget("DetailsWorktime", 0)
+		XGUIEng.ShowWidget("DetailsMotivation", 0)
+		XGUIEng.ShowWidget("DetailsExploration", 0)
+		XGUIEng.ShowWidget("DetailsExploration", 1)
+	end
+end
+
+function AdvancedUI.GUIUpate_DetailsHealthBar()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local id = GUI.GetSelectedEntity()
+	if id == nil then
+		return
+	end
+	local r, g, b = GUI.GetPlayerColor(Logic.EntityGetPlayer(id))
+	XGUIEng.SetMaterialColor(w, 0, r, g, b, 170)
+	local thp, tmax, hp, max = AdvancedUI.GetHealthBar(id)
+	if AdvancedUI.ShowExtendedInfo() then
+		hp = thp
+		max = tmax
+	end
+	XGUIEng.SetProgressBarValues(w, hp, max)
+end
+
+function AdvancedUI.GUIUpdate_DetailsHealthPoints()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local id = GUI.GetSelectedEntity()
+	if id == nil then
+		return
+	end
+	local thp, tmax, hp, max = AdvancedUI.GetHealthBar(id)
+	if AdvancedUI.ShowExtendedInfo() then
+		hp = thp
+		max = tmax
+	end
+	local s = "@center "..hp.."/"..max
+	if AdvancedUI.ShowExtendedInfo() and Logic.IsLeader(id) == 1 then
+		local re, sec = CppLogic.Entity.Leader.GetRegeneration(id)
+		s = s.."+"..re.."/"..sec
+	end
+	XGUIEng.SetText(w, s)
+end
+
+AdvancedUI.ExtractTitleBuffer = {}
+---@param s string
+---@return string
+function AdvancedUI.ExtractTitle(s)
+	if AdvancedUI.ExtractTitleBuffer[s] then
+		return AdvancedUI.ExtractTitleBuffer[s]
+	end
+	local _, _, title = string.find(XGUIEng.GetStringTableText(s), "(@color:180,180,180.*@color:255,255,255)")
+	title = title.." "
+	AdvancedUI.ExtractTitleBuffer[s] = title
+	return title
+end
+
+function AdvancedUI.GUITooltip_DetailsHealthBar()
+	if AdvancedUI.ShowExtendedInfo() then
+		XGUIEng.SetText("TooltipBottomShortCut", "")
+		XGUIEng.SetText("TooltipBottomCosts", "")
+		local txt = AdvancedUI.ExtractTitle("MenuSelectionGeneric/health")
+		local id = GUI.GetSelectedEntity()
+		if id then
+			local thp, tmax, hp, max, l = AdvancedUI.GetHealthBar(id)
+			txt = txt..XGUIEng.GetStringTableText("AdvancedUI/hp")..hp.."/"..max
+			local second
+			if l then
+				second = "@cr|"..XGUIEng.GetStringTableText("AdvancedUI/hp_troop")..thp.."/"..tmax
+			else
+				second = "@cr|"
+			end
+			if Logic.IsLeader(id) == 1 then
+				local _, sec, base = CppLogic.Entity.Leader.GetRegeneration(id)
+				txt = txt.."@tab:0.5|"..XGUIEng.GetStringTableText("AdvancedUI/reg")..": +"..base.."/"..sec
+				local b = CppLogic.Entity.Leader.GetLeveledRegenBonus(id)
+				if b then
+					second = second.."@tab:0.5|"..XGUIEng.GetStringTableText("AdvancedUI/level")..(Logic.GetLeaderExperienceLevel(id) + 1)..": +"..b
+				end
+			end
+			txt = txt..second
+		end
+		XGUIEng.SetText("TooltipBottomText", txt)
+	else
+		GUITooltip_Generic("MenuSelectionGeneric/health")
+	end
+end
+
+---@param id number
+---@param t table<string,number>
+---@return string
+function AdvancedUI.GetName(id, t)
+	local n = ""
+	for k, v in pairs(t) do
+		if v == id then
+			n = k
+			break
+		end
+	end
+	local x = XGUIEng.GetStringTableText("Names/"..n)
+	return x or n
+end
+
+function AdvancedUI.GUITooltip_Armor()
+	local id = GUI.GetSelectedEntity()
+	if AdvancedUI.ShowExtendedInfo() and id and (Logic.IsBuilding(id) == 1 or Logic.IsSettler(id) == 1) then
+		XGUIEng.SetText("TooltipBottomShortCut", "")
+		XGUIEng.SetText("TooltipBottomCosts", "")
+		local txt = AdvancedUI.ExtractTitle("MenuSelectionGeneric/armor")
+		local pl = Logic.EntityGetPlayer(id)
+		local ty = Logic.GetEntityType(id)
+		local _, class, dodge = CppLogic.EntityType.GetArmor(ty)
+		local base, boni = CppLogic.Entity.GetBaseArmor(id)
+		local techs = boni and CppLogic.EntityType.GetArmorModifierTechs(ty) or {}
+		local dodgeTechs = {}
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/ac")..AdvancedUI.GetName(class, ArmorClasses).."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/armor")..base
+		if Logic.IsSettler(id) == 1 then
+			txt = txt.."@tab:0.5|"..XGUIEng.GetStringTableText("AdvancedUI/dod")..": "..dodge.."%"
+			dodgeTechs = CppLogic.EntityType.Settler.GetDodgeModifierTechs(ty)
+			local b = CppLogic.Entity.Settler.GetLeveledDodgeBonus(id)
+			if b then
+				txt = txt.."@color:255,255,255|@cr|@tab:0.5|"..XGUIEng.GetStringTableText("AdvancedUI/level")..(Logic.GetLeaderExperienceLevel(id) + 1)..": +"..b.."%"
+			end
+		end
+		for i = 1, math.max(table.getn(techs), table.getn(dodgeTechs)) do
+			local t = techs[i]
+			local dt = dodgeTechs[i]
+			txt = txt.."@cr|"
+			if t then
+				local op, num = CppLogic.Technology.GetArmorModifier(t)
+				txt = txt..AdvancedUI.GetColoredTechBoni(pl, t, op, num)
+			end
+			if dt then
+				local op, num = CppLogic.Technology.GetDodgeModifier(dt)
+				txt = txt.."@tab:0.5|"..AdvancedUI.GetColoredTechBoni(pl, dt, op, num).."%"
+			end
+		end
+		XGUIEng.SetText("TooltipBottomText", txt)
+	else
+		GUITooltip_Generic("MenuSelectionGeneric/armor")
+	end
+end
+
+function AdvancedUI.GUIUpdate_Armor()
+	local id = GUI.GetSelectedEntity()
+	if AdvancedUI.ShowExtendedInfo() and id and Logic.IsSettler(id) == 1 then
+		local d = Logic.GetEntityArmor(id)
+		if not d then
+			d = 0
+		end
+		local r = CppLogic.Entity.Settler.GetDodgeChance(id)
+		XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "@ra|"..d.."@color:0,0,0,0|...@defaultcolor|"..r.."%")
+	else
+		GUIUpdate_Armor()
+	end
+end
+
+---@param c boolean
+---@return string
+function AdvancedUI.GetConditionColor(c)
+	return c and "@color:255,255,255|" or "@color:180,180,180|"
+end
+
+---@param pl number
+---@param t number
+---@param op number
+---@param num number|string
+---@return string
+function AdvancedUI.GetColoredTechBoni(pl, t, op, num)
+	return AdvancedUI.GetConditionColor(Logic.IsTechnologyResearched(pl, t) == 1)..AdvancedUI.GetName(t, Technologies)..": "..string.char(op)..num
+end
+
+function AdvancedUI.GUITooltip_Damage()
+	local id = GUI.GetSelectedEntity()
+	local top = Logic.GetFoundationTop(id)
+	local valid = id and (Logic.IsBuilding(id) == 1 or Logic.IsSettler(id) == 1)
+	if IsValid(top) then
+		id = top
+	end
+	if AdvancedUI.ShowExtendedInfo() and id and valid then
+		XGUIEng.SetText("TooltipBottomShortCut", "")
+		XGUIEng.SetText("TooltipBottomCosts", "")
+		local txt = AdvancedUI.ExtractTitle("MenuSelectionGeneric/damage")
+		local pl = Logic.EntityGetPlayer(id)
+		local ty = Logic.GetEntityType(id)
+		local _, class, rand = CppLogic.EntityType.GetAutoAttackDamage(ty)
+		local base, boni = CppLogic.Entity.GetBaseDamage(id)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/dc")..AdvancedUI.GetName(class, DamageClasses)
+			.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/damage")..base.."@tab:0.5|"..XGUIEng.GetStringTableText("AdvancedUI/damageRand")..rand
+		if Logic.IsSettler(id) == 1 then
+			local b, r = CppLogic.Entity.Leader.GetLeveledDamageBonus(id)
+			if b and r then
+				if b < 0 then
+					b = 0
+				end
+				txt = txt.."@color:255,255,255|@cr|"..XGUIEng.GetStringTableText("AdvancedUI/level")..(Logic.GetLeaderExperienceLevel(id) + 1)..":"
+				if boni then
+					txt = txt.." +"..b
+				end
+				txt = txt.."@tab:0.5|+"..r
+			end
+			local techs, randomTechs = CppLogic.EntityType.Settler.GetDamageModifierTechs(ty)
+			if not boni then
+				techs = {}
+			end
+			for i = 1, math.max(table.getn(techs), table.getn(randomTechs)) do
+				local t = techs[i]
+				local rt = randomTechs[i]
+				txt = txt.."@cr|"
+				if t then
+					local op, num = CppLogic.Technology.GetDamageModifier(t)
+					txt = txt..AdvancedUI.GetColoredTechBoni(pl, t, op, num)
+				end
+				if rt then
+					local op, num = CppLogic.Technology.GetDamageBonusModifier(rt)
+					txt = txt.."@tab:0.5|"..AdvancedUI.GetColoredTechBoni(pl, rt, op, num)
+				end
+			end
+		end
+		XGUIEng.SetText("TooltipBottomText", txt)
+	else
+		GUITooltip_Generic("MenuSelectionGeneric/damage")
+	end
+end
+
+function AdvancedUI.GUIUpdate_Damage()
+	local id = GUI.GetSelectedEntity()
+	local top = Logic.GetFoundationTop(id)
+	if IsValid(top) then
+		id = top
+	end
+	if AdvancedUI.ShowExtendedInfo() and id and Logic.IsSettler(id) == 1 then
+		local d = Logic.GetEntityDamage(id)
+		if not d then
+			d = 0
+		end
+		local r = CppLogic.Entity.Settler.GetRandomDamageBonus(id)
+		XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "@ra|"..d.."+"..r)
+	else
+		GUIUpdate_Damage()
+	end
+end
+
+AdvancedUI.ExperienceBorders = CppLogic.Logic.CalculateExperienceBorders()
+---@param l_v number
+---@param v number
+---@param stt string
+---@param txt string
+---@param perc boolean?
+---@param range boolean?
+---@return string
+function AdvancedUI.CheckExperienceLevelText(l_v, v, stt, txt, perc, range)
+	if v == l_v then
+		return txt
+	end
+	txt = txt.." "..XGUIEng.GetStringTableText(stt).." +"
+	local val = v - l_v
+	if range then
+		txt = txt..AdvancedUI.FormatScm(val)
+	else
+		txt = txt..val
+	end
+	if perc then
+		txt = txt.."%"
+	end
+	return txt
+end
+
+function AdvancedUI.GUITooltip_Experience()
+	local id = GUI.GetSelectedEntity()
+	local top = Logic.GetFoundationTop(id)
+	if IsValid(top) then
+		id = top
+	end
+	if AdvancedUI.ShowExtendedInfo() and id and Logic.IsLeader(id) == 1 then
+		XGUIEng.SetText("TooltipBottomShortCut", "")
+		XGUIEng.SetText("TooltipBottomCosts", "")
+		local lvl = Logic.GetLeaderExperienceLevel(id)
+		local txt = AdvancedUI.ExtractTitle("MenuSelectionGeneric/Experience")..XGUIEng.GetStringTableText("AdvancedUI/xp")..CppLogic.Entity.Leader.GetExperience(id)
+		if AdvancedUI.ExperienceBorders[lvl + 1] then
+			txt = txt.."/"..AdvancedUI.ExperienceBorders[lvl + 1]
+		end
+		local ec = CppLogic.Entity.Settler.GetExperienceClass(id)
+		local l_rd, l_auto, l_d, l_dod, l_expl, l_reg, l_rang, l_miss, l_speed = 0, 0, 0, 0, 0, 0, 0, 0, 0
+		for i = 0, 4 do
+			local rd, auto, d, dod, expl, reg, rang, miss, speed = CppLogic.Logic.GetExperienceLevelData(ec, i)
+			txt = txt.."@cr|"..AdvancedUI.GetConditionColor(lvl >= i)..XGUIEng.GetStringTableText("AdvancedUI/level")..(i + 1)
+			txt = AdvancedUI.CheckExperienceLevelText(l_d, d, "AdvancedUI/dmg", txt)
+			txt = AdvancedUI.CheckExperienceLevelText(l_rd, rd, "AdvancedUI/rdmg", txt)
+			txt = AdvancedUI.CheckExperienceLevelText(l_rang, rang, "AdvancedUI/rang", txt, false, true)
+			txt = AdvancedUI.CheckExperienceLevelText(l_expl, expl, "AdvancedUI/expl", txt)
+			txt = AdvancedUI.CheckExperienceLevelText(l_auto, auto, "AdvancedUI/auto", txt, false, true)
+			txt = AdvancedUI.CheckExperienceLevelText(l_reg, reg, "AdvancedUI/reg", txt)
+			txt = AdvancedUI.CheckExperienceLevelText(l_dod, dod, "AdvancedUI/dod", txt, true)
+			txt = AdvancedUI.CheckExperienceLevelText(-l_miss, -miss, "AdvancedUI/miss", txt, true)
+			txt = AdvancedUI.CheckExperienceLevelText(l_speed, speed, "AdvancedUI/speed", txt)
+			l_rd, l_auto, l_d, l_dod, l_expl, l_reg, l_rang, l_miss, l_speed = rd, auto, d, dod, expl, reg, rang, miss, speed
+		end
+		XGUIEng.SetText("TooltipBottomText", txt)
+	else
+		GUITooltip_Generic("MenuSelectionGeneric/Experience")
+	end
+end
+
+function AdvancedUI.GUIUpdate_Speed()
+	local id = GUI.GetSelectedEntity()
+	if not id or Logic.IsSettler(id) == 0 then
+		return
+	end
+	local speed = math.floor(CppLogic.Entity.GetSpeed(id))
+	XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "@ra|"..speed)
+end
+
+function AdvancedUI.GUITooltip_Speed()
+	if AdvancedUI.ShowExtendedInfo() then
+		local id = GUI.GetSelectedEntity()
+		if not id or Logic.IsSettler(id) == 0 then
+			return
+		end
+		local txt = "@color:180,180,180|"..XGUIEng.GetStringTableText("AdvancedUI/speed").."@cr|@color:255,255,255|"
+		local base = CppLogic.Entity.Settler.GetBaseMovementSpeed(id)
+		local ty = Logic.GetEntityType(id)
+		local techs = CppLogic.EntityType.Settler.GetSpeedModifierTechs(ty)
+		local pl = Logic.EntityGetPlayer(id)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/speed")..": "..base
+		for _, t in ipairs(techs) do
+			local op, num = CppLogic.Technology.GetSpeedModifier(t)
+			txt = txt.."@cr|"..AdvancedUI.GetColoredTechBoni(pl, t, op, num)
+		end
+		local lvl = CppLogic.Entity.Settler.GetLeveledSpeedBonus(id)
+		if lvl then
+			txt = txt.."@color:255,255,255|@cr|"..XGUIEng.GetStringTableText("AdvancedUI/level")..(Logic.GetLeaderExperienceLevel(id) + 1)..":"
+			txt = txt.." +"..lvl
+		end
+		local speedmod = CppLogic.Entity.MovingEntityGetSpeedFactor(id)
+		if speedmod ~= 1 then
+			txt = txt.."@cr|Logic: *"..speedmod
+		end
+		txt = txt.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/weather").." *"..math.pow(CppLogic.Logic.GetWeatherSpeedFactor(), 2)
+		XGUIEng.SetText("TooltipBottomText", txt)
+	else
+		XGUIEng.SetText("TooltipBottomText", XGUIEng.GetStringTableText("AdvancedUI/speedFull"))
+	end
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+---@param n number
+---@return string
+function AdvancedUI.FormatScm(n)
+	return CppLogic.API.FormatNumber(n / 100, 2, true)
+end
+
+function AdvancedUI.GUIUpdate_Range()
+	local id = GUI.GetSelectedEntity()
+	if not id then
+		return
+	end
+	local top = Logic.GetFoundationTop(id)
+	if IsValid(top) then
+		id = top
+	else
+		if Logic.IsEntityInCategory(id, EntityCategories.LongRange) == 0 and Logic.IsEntityInCategory(id, EntityCategories.Cannon) == 0
+			and Logic.IsHero(id) == 0 then
+			return
+		end
+	end
+	local ran = math.floor(CppLogic.Entity.GetAutoAttackMaxRange(id))
+	local txt = "@ra|"..AdvancedUI.FormatScm(ran)
+	if AdvancedUI.ShowExtendedInfo() and top == 0 then
+		local mc = CppLogic.Entity.Settler.GetAutoAttackMissChance(id)
+		txt = txt.."@color:0,0,0,0|...@defaultcolor|"..mc.."%"
+	end
+	XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), txt)
+end
+
+function AdvancedUI.GUITooltip_Range()
+	if AdvancedUI.ShowExtendedInfo() then
+		local id = GUI.GetSelectedEntity()
+		if not id then
+			return
+		end
+		local top = Logic.GetFoundationTop(id)
+		if IsValid(top) then
+			id = top
+		end
+		local txt = "@color:180,180,180|"..XGUIEng.GetStringTableText("AdvancedUI/rang").."@cr|@color:255,255,255|"
+		local base, boni = CppLogic.Entity.GetAutoAttackMaxRangeBase(id)
+		local techs = {}
+		local ty = Logic.GetEntityType(id)
+		local missBase = 0
+		if Logic.IsSettler(id) == 1 and boni then
+			techs = CppLogic.EntityType.Settler.GetMaxRangeModifierTechs(ty)
+			missBase = CppLogic.EntityType.GetAutoAttackMissChance(ty)
+		end
+		local pl = Logic.EntityGetPlayer(id)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(base)
+		if Logic.IsSettler(id) == 1 then
+			txt = txt.."@tab:0.5|"..XGUIEng.GetStringTableText("AdvancedUI/miss")..": "..missBase.."%"
+		end
+		for _, t in ipairs(techs) do
+			local op, num = CppLogic.Technology.GetRangeModifier(t)
+			txt = txt.."@cr|"..AdvancedUI.GetColoredTechBoni(pl, t, op, AdvancedUI.FormatScm(num))
+		end
+		txt = txt.."@color:255,255,255|@cr|"..XGUIEng.GetStringTableText("AdvancedUI/level")..(Logic.GetLeaderExperienceLevel(id) + 1)..":"
+		if Logic.IsSettler(id) == 1 and boni then
+			local lvl = CppLogic.Entity.Settler.GetLeveledRangeBonus(id)
+			if lvl then
+				txt = txt.." +"..AdvancedUI.FormatScm(lvl)
+			end
+		end
+		if Logic.IsSettler(id) == 1 then
+			local mc = CppLogic.Entity.Settler.GetLeveledMissChanceBonus(id)
+			if mc then
+				txt = txt.."@tab:0.5"..mc
+			end
+		end
+		if Logic.IsSettler(id) == 1 then
+			local _, minr = CppLogic.EntityType.GetAutoAttackRange(ty)
+			txt = txt.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/minRang")..AdvancedUI.FormatScm(minr)
+		end
+		XGUIEng.SetText("TooltipBottomText", txt)
+	else
+		XGUIEng.SetText("TooltipBottomText", XGUIEng.GetStringTableText("AdvancedUI/rangFull"))
+	end
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+---resource type under a mine
+---@param id number|string
+---@return number?
+function AdvancedUI.GetMineResType(id)
+	local d = CppLogic.Entity.Building.GetBuildOnEntity(id)
+	if d == 0 then
+		return
+	end
+	local rt = Logic.GetResourceDoodadGoodType(d)
+	if rt == 0 then
+		return
+	end
+	return rt
+end
+
+---checks if the entity is a miner or a mine
+---@param id number
+---@return boolean
+function AdvancedUI.IsMine(id)
+	if Logic.IsBuilding(id) == 1 then
+		return AdvancedUI.GetMineResType(id) ~= nil
+	else
+		return Logic.GetEntityType(id) == Entities.PU_Miner
+	end
+end
+
+---gets the raw res of a refiner building or a worker supposed to work in one (0 if not a refiner, assert if no worker or work building)
+---@param id any
+---@return number resourceType
+---@return number amount
+function AdvancedUI.GetRefinerRes(id)
+	local ty
+	if Logic.IsBuilding(id) == 1 then
+		ty = Logic.GetWorkerTypeByBuilding(id)
+	else
+		ty = Logic.GetEntityType(id)
+	end
+	if ty == 0 then
+		return 0, 0
+	end
+	return CppLogic.EntityType.Settler.WorkerGetRefinerData(ty)
+end
+
+---checks if the entity is a refiner building or a worker supposed to work in one
+---@param id any
+---@return boolean
+function AdvancedUI.IsRefiner(id)
+	return AdvancedUI.GetRefinerRes(id) ~= 0
+end
+
+function AdvancedUI.GUIUpdate_Resources()
+	local id = GUI.GetSelectedEntity()
+	if IsDestroyed(id) then
+		return
+	end
+	local txt = ""
+	local prod, used = CppLogic.Entity.GetTrackedResources(id)
+	if not prod or not used then
+		XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "")
+		return
+	end
+	local build = id
+	if Logic.IsWorker(build) == 1 then
+		build = Logic.GetSettlersWorkBuilding(build)
+	end
+	local resAdd, resSub
+	if AdvancedUI.IsRefiner(id) then
+		resSub = AdvancedUI.GetRefinerRes(id)
+		resAdd = CppLogic.Logic.GetResourceFromRaw(resSub)
+	elseif IsDestroyed(build) then
+		local m = 0
+		for rt, a in pairs(prod) do
+			if a > m then
+				m = a
+				resAdd = rt
+			end
+		end
+	elseif AdvancedUI.IsMine(build) then
+		resAdd = AdvancedUI.GetMineResType(build)
+	end
+	if not resAdd then
+		XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "")
+		return
+	end
+	txt = "@ra|+"..prod[resAdd]
+	if resSub then
+		txt = txt.."/-"..used[resSub]
+	end
+	local iconid, texX, texY, texW, texH = AdvancedUI.GetResIcon(resAdd)
+	XGUIEng.SetMaterialTexture("DetailsResources_Icon", 0, iconid)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsResources_Icon", 0, texX, texY, texW, texH)
+	XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), txt)
+end
+
+function AdvancedUI.GUITooltip_Resources()
+	local txt = ""
+	if AdvancedUI.ShowExtendedInfo() then
+		local id = GUI.GetSelectedEntity()
+		if IsDestroyed(id) then
+			return
+		end
+		local ptProd, ptUse, pwProd, pwUse, pcProd, pcProd3, pmProd3, pmUseProd3 = CppLogic.Entity.GetTrackedResourceStatistics(id)
+		if not ptProd then
+			return
+		end
+		txt = "@color:180,180,180|"..XGUIEng.GetStringTableText("AdvancedUI/res").."@cr|@color:255,255,255|"
+
+		txt = txt.."@tab:0.2|"..XGUIEng.GetStringTableText("AdvancedUI/minute").."@tab:0.4|"..XGUIEng.GetStringTableText("AdvancedUI/workcycle")
+			.."@tab:0.6|"..XGUIEng.GetStringTableText("AdvancedUI/worktime")
+
+		local prec = 3
+		txt = txt.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/resProd").."@tab:0.2|"..CppLogic.API.FormatNumber(ptProd, prec, true).."/min"
+			---@diagnostic disable-next-line: param-type-mismatch
+			.."@tab:0.4|"..CppLogic.API.FormatNumber(pcProd, prec, true).."@tab:0.6|"..CppLogic.API.FormatNumber(pwProd, prec, true)
+
+		---@diagnostic disable-next-line: param-type-mismatch
+		txt = txt.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/last3").."@tab:0.2|"..CppLogic.API.FormatNumber(pmProd3, prec, true).."/min"
+			---@diagnostic disable-next-line: param-type-mismatch
+			.."@tab:0.4|"..CppLogic.API.FormatNumber(pcProd3, prec, true)
+
+		if AdvancedUI.IsRefiner(id) then
+			local resType, refineAmount = AdvancedUI.GetRefinerRes(id)
+			---@diagnostic disable-next-line: param-type-mismatch
+			txt = txt.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/resUse").."@tab:0.2|"..CppLogic.API.FormatNumber(ptUse, prec, true).."/min"
+				---@diagnostic disable-next-line: param-type-mismatch
+				.."@tab:0.4|"..CppLogic.API.FormatNumber(refineAmount, prec, true).."@tab:0.6|"..CppLogic.API.FormatNumber(pwUse, prec, true)
+
+			---@diagnostic disable-next-line: param-type-mismatch
+			txt = txt.."@cr|"..XGUIEng.GetStringTableText("AdvancedUI/last3").."@tab:0.2|"..CppLogic.API.FormatNumber(pmUseProd3, prec, true).."/min"
+		end
+	else
+		txt = XGUIEng.GetStringTableText("AdvancedUI/resFull")
+	end
+	XGUIEng.SetText("TooltipBottomText", txt)
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+function AdvancedUI.GUIUpdate_WorkTimeBar()
+	local id = GUI.GetSelectedEntity()
+	if IsDestroyed(id) or Logic.IsWorker(id) == 0 then
+		return
+	end
+	local c, m = CppLogic.Entity.Settler.WorkerGetCurrentWorkTime(id)
+	XGUIEng.SetProgressBarValues(XGUIEng.GetCurrentWidgetID(), c, m)
+end
+
+function AdvancedUI.GUIUpdate_WorkTimeText()
+	local id = GUI.GetSelectedEntity()
+	if IsDestroyed(id) or Logic.IsWorker(id) == 0 then
+		return
+	end
+	local c, m = CppLogic.Entity.Settler.WorkerGetCurrentWorkTime(id)
+	XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "@center|"..c.."/"..m)
+end
+
+function AdvancedUI.GUITooltip_WorkTime()
+	local txt = ""
+	if AdvancedUI.ShowExtendedInfo() then
+		local id = GUI.GetSelectedEntity()
+		if IsDestroyed(id) or Logic.IsWorker(id) == 0 then
+			return
+		end
+		local prec = 3
+		local work, camp, farm, resi, maxFarm, maxResi = CppLogic.EntityType.Settler.WorkerGetWorktimeData(Logic.GetEntityType(id))
+		txt = "@color:180,180,180|"..XGUIEng.GetStringTableText("AdvancedUI/worktime").."@cr|@color:255,255,255|"..XGUIEng.GetStringTableText("AdvancedUI/worktimeHeader")
+		txt = txt..CppLogic.API.FormatNumber(farm * 100, prec, true).."%@tab:0.4|"..CppLogic.API.FormatNumber(resi * 100, prec, true).."%@tab:0.6|"
+			..CppLogic.API.FormatNumber(work, prec, true).."@tab:0.8|"..CppLogic.API.FormatNumber(camp * 100, prec, true).."%"
+		if Logic.GetSettlersFarm(id) == 0 then
+			txt = txt.."@color:180,180,180|"
+		end
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/worktimeMax")..CppLogic.API.FormatNumber(maxFarm, prec, true).."@tab:0.4|"
+		if Logic.GetSettlersResidence(id) == 0 then
+			txt = txt.."@color:180,180,180|"
+		else
+			txt = txt.."@color:255,255,255|"
+		end
+		txt = txt..CppLogic.API.FormatNumber(maxResi, prec, true)
+	else
+		txt = XGUIEng.GetStringTableText("AdvancedUI/worktimeFull")
+	end
+	XGUIEng.SetText("TooltipBottomText", txt)
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+function AdvancedUI.GUIUpdate_Motivation()
+	local id = GUI.GetSelectedEntity()
+	if IsDestroyed(id) or Logic.IsWorker(id) == 0 then
+		return
+	end
+	local moti = CppLogic.Entity.Settler.WorkerGetMotivation(id)
+	XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "@ra|"..CppLogic.API.FormatNumber(moti * 100, 1, true).."%")
+
+	local texture = "Data\\Graphics\\Textures\\GUI\\i_res_motiv_good.png"
+
+	if moti > gvGUI.MotivationThresholds.Happy
+	then
+		texture = "Data\\Graphics\\Textures\\GUI\\i_res_motiv_fine.png"
+	elseif moti > gvGUI.MotivationThresholds.Sad
+		and moti < gvGUI.MotivationThresholds.Happy
+	then
+		texture = "Data\\Graphics\\Textures\\GUI\\i_res_motiv_good.png"
+	elseif moti > gvGUI.MotivationThresholds.Angry
+		and moti < gvGUI.MotivationThresholds.Sad
+	then
+		texture = "Data\\Graphics\\Textures\\GUI\\i_res_motiv_bad.png"
+	elseif moti > gvGUI.MotivationThresholds.Leave
+		and moti < gvGUI.MotivationThresholds.Angry
+	then
+		texture = "Data\\Graphics\\Textures\\GUI\\i_res_motiv_worse.png"
+	end
+
+	XGUIEng.SetMaterialTexture("DetailsMotivation_Icon", 1, texture)
+end
+
+function AdvancedUI.GUITooltip_Motivation()
+	local txt = XGUIEng.GetStringTableText("AdvancedUI/motivation")
+	XGUIEng.SetText("TooltipBottomText", txt)
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+---@param id number
+---@param ab number
+---@return string
+function AdvancedUI.GetCooldownText(id, ab)
+	local max = Logic.HeroGetAbilityRechargeTime(id, ab)
+	local c = Logic.HeroGetAbiltityChargeSeconds(id, ab)
+	return c.."/"..max
+end
+
+function AdvancedUI.GUIUpdate_Exploration()
+	local id = GUI.GetSelectedEntity()
+	if IsDestroyed(id) then
+		return
+	end
+	local ex = Logic.GetEntityExplorationRange(id)
+	XGUIEng.SetText(XGUIEng.GetCurrentWidgetID(), "@ra|"..CppLogic.API.FormatNumber(ex, 2, true))
+end
+
+function AdvancedUI.GUITooltip_Exploration()
+	local txt = ""
+	if AdvancedUI.ShowExtendedInfo() then
+		local id = GUI.GetSelectedEntity()
+		if IsDestroyed(id) then
+			return
+		end
+		local ty = Logic.GetEntityType(id)
+		local techs = CppLogic.EntityType.GetExplorationModifierTechs(ty)
+		local base = CppLogic.EntityType.GetExploration(ty)
+		local pl = GetPlayer(id)
+		txt = "@color:180,180,180|"..XGUIEng.GetStringTableText("AdvancedUI/expl").."@cr|@color:255,255,255|"
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/explBase")..base
+		for _, t in ipairs(techs) do
+			local op, num = CppLogic.Technology.GetExplorationModifier(t)
+			txt = txt.."@cr|"..AdvancedUI.GetColoredTechBoni(pl, t, op, num)
+		end
+		if Logic.IsSettler(id) == 1 then
+			local b = CppLogic.Entity.Settler.GetLeveledExplorationBonus(id)
+			if b then
+				if b < 0 then
+					b = 0
+				end
+				txt = txt.."@color:255,255,255|@cr|"..XGUIEng.GetStringTableText("AdvancedUI/level")..(Logic.GetLeaderExperienceLevel(id) + 1)..":"
+				txt = txt.." +"..b
+			end
+		end
+	else
+		txt = XGUIEng.GetStringTableText("AdvancedUI/explorationFull")
+	end
+	XGUIEng.SetText("TooltipBottomText", txt)
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+---@param key string
+function AdvancedUI.SetTTShortcutKey(key)
+	if not key then
+		key = ""
+	else
+		key = XGUIEng.GetStringTableText("MenuGeneric/Key_name")..": ["..XGUIEng.GetStringTableText(key).."]"
+	end
+	XGUIEng.SetText("TooltipBottomShortCut", key)
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityHawk(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local maxR, ht = CppLogic.EntityType.Settler.GetAbilityDataHawk(Logic.GetEntityType(id))
+		local hawk = CppLogic.Entity.Settler.GetHawkOfHero(id)
+		local hawkVision = 0
+		local hawkSpeed = 0
+		if IsValid(hawk) then
+			hawkVision = Logic.GetEntityExplorationRange(hawk)
+			hawkSpeed = CppLogic.Entity.GetSpeed(hawk)
+		end
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(maxR).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/expl")..": "..hawkVision.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/speed")..": "..hawkSpeed
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilitySendHawk))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityFear(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local range, dur, flightRange = CppLogic.EntityType.Settler.GetAbilityDataFear(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..dur.." sec @cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/flightRange")..": "..AdvancedUI.FormatScm(flightRange)
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityInflictFear))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityBomb(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local dmg, dur, range = CppLogic.EntityType.GetBombData(Entities.XD_Bomb1)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/dmg")..": "..dmg.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..dur.." sec @cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range)
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityPlaceBomb))
+end
+
+---@param tt string
+---@param key string
+---@param top number
+function AdvancedUI.GUITooltip_AbilityPlaceCannon(tt, key, top)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local dmg, class = CppLogic.EntityType.GetAutoAttackDamage(top)
+		local max, _, aoe = CppLogic.EntityType.GetAutoAttackRange(top)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/dmg")..": "..dmg.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/dc")..AdvancedUI.GetName(class, DamageClasses).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(max).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/aoeRange")..": "..AdvancedUI.FormatScm(aoe)
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityBuildCannon))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityRangedEffect(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local dmg, arm, health, range = CppLogic.EntityType.Settler.GetAbilityDataRangedEffect(Logic.GetEntityType(id))
+		local dur = Logic.GetRangedEffectDuration(id)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range).."@cr|"
+		if dur > 0 then
+			txt = txt..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..dur.." sec @cr|"
+		end
+		if dmg ~= 1 then
+			txt = txt..XGUIEng.GetStringTableText("AdvancedUI/damageFactor")..CppLogic.API.FormatNumber(dmg, 3, true).."@cr|"
+		end
+		if arm ~= 1 then
+			txt = txt..XGUIEng.GetStringTableText("AdvancedUI/armorFactor")..CppLogic.API.FormatNumber(arm, 3, true).."@cr|"
+		end
+		if health ~= 0 then
+			txt = txt..XGUIEng.GetStringTableText("AdvancedUI/healFactor")..CppLogic.API.FormatNumber(health, 3, true)
+		end
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityRangedEffect))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityCircularAttack(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local dmg, class, range = CppLogic.EntityType.Settler.GetAbilityDataCircularAttack(Logic.GetEntityType(id))
+		local dmgmod = CppLogic.Entity.Settler.GetCircularAttackDamage(id)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/damage")..dmg.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/dmg")..": "..dmgmod.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/dc")..AdvancedUI.GetName(class, DamageClasses)
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityCircularAttack))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityCamo(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local dur, range = CppLogic.EntityType.Settler.GetAbilityDataCamouflage(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..dur.." sec @cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range)
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityCamouflage))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilitySummon(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local num, type = CppLogic.EntityType.Settler.GetAbilityDataSummon(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/summon")..num.." "..AdvancedUI.GetName(type, Entities)
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilitySummon))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityConvert(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local startR, maxR, fact = CppLogic.EntityType.Settler.GetAbilityDataConvertSettler(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/startRange")..AdvancedUI.FormatScm(startR).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/maxRange")..AdvancedUI.FormatScm(maxR).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..CppLogic.API.FormatNumber(fact / 1000, 5, true).." sec/HP"
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityConvertSettlers))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilitySnipe(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local fact, range = CppLogic.EntityType.Settler.GetAbilityDataSniper(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/dmg")..": "..CppLogic.API.FormatNumber(fact, 3, true).." dmg/HP@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range)
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilitySniper))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityShuriken(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local dmg, class, num, range, arc = CppLogic.EntityType.Settler.GetAbilityDataShuriken(Logic.GetEntityType(id))
+		local dmgMod = CppLogic.Entity.Settler.GetShurikenDamage(id)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/damage")..dmg.."*"..num.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/dmg")..": "..dmgMod.."*"..num.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/dc")..AdvancedUI.GetName(class, DamageClasses).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/angle")..arc
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityShuriken))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityMotivate(tt, key)
+	local id = HeroSelection_GetCurrentSelectedHeroID()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		if IsDestroyed(id) then
+			return
+		end
+		local range, wt = CppLogic.EntityType.Settler.GetAbilityDataMotivate(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/worktime")..": "..wt
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityMotivateWorkers))
+end
+
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityBinoculars(tt, key)
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt)
+		local id = GUI.GetSelectedEntity()
+		if IsDestroyed(id) then
+			return
+		end
+		local range, num, spacing = CppLogic.EntityType.Settler.GetAbilityDataBinocular(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..range.."*"..num.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/spacing")..AdvancedUI.FormatScm(spacing)
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+		XGUIEng.SetText("TooltipBottomCosts", "") -- cd unused
+	else
+		GUITooltip_NormalButton(tt, key)
+	end
+end
+
+---@param tech number
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityFindRes(tech, tt, key)
+	local id = GUI.GetSelectedEntity()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt.."_normal")
+		if IsDestroyed(id) then
+			return
+		end
+		local range = CppLogic.EntityType.Settler.GetAbilityDataFindRes(Logic.GetEntityType(id))
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range)
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_AbilityButton(tech, tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityScoutFindResources))
+end
+
+---@param tech number
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilityTorch(tech, tt, key)
+	local id = GUI.GetSelectedEntity()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt.."_normal")
+		if IsDestroyed(id) then
+			return
+		end
+		local ty = CppLogic.EntityType.Settler.GetAbilityDataTorch(Logic.GetEntityType(id))
+		local dur, range = CppLogic.EntityType.GetTorchData(ty)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..dur.." sec @cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..range
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_AbilityButton(tech, tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityScoutTorches))
+end
+
+---@param tech number
+---@param tt string
+---@param key string
+function AdvancedUI.GUITooltip_AbilitySabotage(tech, tt, key)
+	local id = GUI.GetSelectedEntity()
+	if AdvancedUI.ShowExtendedInfo() then
+		local txt = AdvancedUI.ExtractTitle(tt.."_normal")
+		if IsDestroyed(id) then
+			return
+		end
+		local arm, disarm, ty = CppLogic.EntityType.Settler.GetAbilityDataSabotage(Logic.GetEntityType(id))
+		local dmg, perc, dur, range = CppLogic.EntityType.GetKegData(ty)
+		txt = txt..XGUIEng.GetStringTableText("AdvancedUI/duration")..": "..dur.." sec @cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/rang")..": "..AdvancedUI.FormatScm(range).."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/dmg")..": "..dmg.."@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/targetDmg")..perc.."%@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/fuseTime")..arm.." sec@cr|"
+			..XGUIEng.GetStringTableText("AdvancedUI/defuseTime")..disarm.." sec"
+
+		XGUIEng.SetText("TooltipBottomText", txt)
+		AdvancedUI.SetTTShortcutKey(key)
+	else
+		GUITooltip_AbilityButton(tech, tt, key)
+	end
+	XGUIEng.SetText("TooltipBottomCosts", AdvancedUI.GetCooldownText(id, Abilities.AbilityPlaceKeg))
+end
+
+AdvancedUI.RangeMarker = {}
+
+---@type AdvUIRangeMarker
+AdvancedUI.RangeMarker.AutoAttack = {Range = 0}
+---@type AdvUIRangeMarker
+AdvancedUI.RangeMarker.AoE = {Range = 0}
+
+---@class AdvUIRangeMarker
+---@field Decal TerrainDecalAccess?
+---@field Range number
+---@field Models nil|LogicModel[]
+
+---@param m AdvUIRangeMarker
+---@param p Position
+---@param r number
+---@param coneOpen number?
+---@param coneDir number?
+function AdvancedUI.RangeMarker.Update(m, p, r, coneOpen, coneDir)
+	if m.Range ~= r then
+		if m.Decal then
+			m.Decal:Destroy()
+		end
+		m.Decal = nil
+	end
+	if not AdvancedUI.RangeMarker.IsValidPosition(p) then
+		return
+	end
+	if r > 1500 or coneOpen then
+		if not m.Models then
+			m.Models = {}
+		end
+		local min, max = nil, nil
+		local i = 1
+		if coneOpen then
+			min = coneDir - coneOpen
+			max = coneDir + coneOpen
+		end
+		local make = function(p)
+			if not m.Models[i] then
+				m.Models[i] = CppLogic.Logic.CreateFreeModel()
+				m.Models[i]:SetModel(Models.XD_CoordinateEntity)
+			end
+			m.Models[i]:ResetTransform()
+			m.Models[i]:Translate(p, nil, nil, nil, true)
+			m.Models[i]:Rotate(p.r)
+			i = i + 1
+		end
+
+		AdvancedUI.RangeMarker.CallFuncWithCirclePositions(p, r, 150, make, min, max)
+		if coneOpen then
+			local e = {}
+			e.X, e.Y = AdvancedUI.RangeMarker.ModifyCirclePos(p, min or 0, r)
+			e.r = min
+			AdvancedUI.RangeMarker.CallFuncWithLinePositions(p, e, make, 150)
+			e.X, e.Y = AdvancedUI.RangeMarker.ModifyCirclePos(p, max or 0, r)
+			e.r = max
+			AdvancedUI.RangeMarker.CallFuncWithLinePositions(p, e, make, 150)
+		end
+		while m.Models[i] do
+			m.Models[i]:Clear()
+			m.Models[i] = nil
+			i = i + 1
+		end
+	else
+		if not m.Decal then
+			m.Decal = CppLogic.UI.CreateSelectionDecal("Selection_Building", p, r, r)
+		else
+			m.Decal:SetPos(p)
+		end
+		if m.Models then
+			for _, e in ipairs(m.Models) do
+				e:Clear()
+			end
+			m.Models = nil
+		end
+	end
+end
+
+---@param _pos Position
+---@param angle number
+---@param _range number
+---@return number x
+---@return number y
+function AdvancedUI.RangeMarker.ModifyCirclePos(_pos, angle, _range)
+	local nSin = math.sin(math.rad(angle))
+	local nCos = math.cos(math.rad(angle))
+	return _pos.X - nCos * _range, _pos.Y - nSin * _range
+end
+
+---@param _pos Position
+---@param _range number
+---@param _spacing number
+---@param _func fun(p:PositionR)
+---@param minAngle number?
+---@param maxAngle number?
+function AdvancedUI.RangeMarker.CallFuncWithCirclePositions(_pos, _range, _spacing, _func, minAngle, maxAngle)
+	-- Determine angle step size
+	if not minAngle then
+		minAngle = 0
+	end
+	if not maxAngle then
+		maxAngle = 360
+	end
+	local perimeter = 2 * _range * math.pi / 360 * (maxAngle - minAngle)
+	local n = math.floor(perimeter / _spacing)
+	local angleStep = (maxAngle - minAngle) / n
+
+	-- Go!
+	local p = {}
+	for i = 0, (n - 1) do
+		local angle = i * angleStep + minAngle
+		p.X, p.Y = AdvancedUI.RangeMarker.ModifyCirclePos(_pos, angle, _range)
+		p.r = angle
+		if AdvancedUI.RangeMarker.IsValidPosition(p) then
+			_func(p)
+		end
+	end
+end
+
+---@param _position Position
+function AdvancedUI.RangeMarker.IsValidPosition(_position)
+	if (type(_position) == "table") then
+		if (type(_position.X) == "number") and (type(_position.Y) == "number") then
+			local x, y = Logic.WorldGetSize()
+			if ((_position.X + 100 <= x) and (_position.X >= 0)) and ((_position.Y + 100 <= y) and (_position.Y >= 0)) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+---@param a Position|PositionR
+---@param b Position|PositionR
+---@param func fun(p:Position|PositionR)
+---@param periode number
+function AdvancedUI.RangeMarker.CallFuncWithLinePositions(a, b, func, periode)
+	local ax = a.X
+	local ay = a.Y
+	local bx = b.X
+	local by = b.Y
+
+	-- vector a->b
+	local dx = bx - ax
+	local dy = by - ay
+
+	-- number of points
+	local d = math.sqrt(dx * dx + dy * dy)
+	local n = math.floor(d / periode + 0.5)
+
+	-- "normalize"
+	dx = dx / n
+	dy = dy / n
+
+	local p = {}
+	if b.r then
+		p.r = b.r
+	end
+	for i = 1, n do
+		p.X, p.Y = ax + dx * i, ay + dy * i
+		func(p)
+	end
+end
+
+---@param a number
+---@param b number
+---@return number
+function AdvancedUI.RangeMarker.AngleDifference(a, b)
+	local c = a - b
+	if c == 0 then
+		return 0
+	end
+	if c < 0 then
+		while c < -180 do
+			c = c + 360
+		end
+		return c
+	else
+		while c > 180 do
+			c = c - 360
+		end
+		return c
+	end
+end
+
+---@param _Pos1 Position
+---@param _Pos2 Position
+---@return number
+function AdvancedUI.RangeMarker.GetAngleBetween(_Pos1, _Pos2)
+	local delta_X = 0
+	local delta_Y = 0
+	local alpha = 0
+	if type(_Pos1) == "string" or type(_Pos1) == "number" then
+		_Pos1 = GetPosition(GetEntityId(_Pos1))
+	end
+	if type(_Pos2) == "string" or type(_Pos2) == "number" then
+		_Pos2 = GetPosition(GetEntityId(_Pos2))
+	end
+	delta_X = _Pos1.X - _Pos2.X
+	delta_Y = _Pos1.Y - _Pos2.Y
+	if delta_X == 0 and delta_Y == 0 then -- Gleicher Punkt
+		return 0
+	end
+	alpha = math.deg(math.asin(math.abs(delta_X) / (math.sqrt(__pow(delta_X, 2) + __pow(delta_Y, 2)))))
+	if delta_X >= 0 and delta_Y > 0 then
+		alpha = 270 - alpha
+	elseif delta_X < 0 and delta_Y > 0 then
+		alpha = 270 + alpha
+	elseif delta_X < 0 and delta_Y <= 0 then
+		alpha = 90 - alpha
+	elseif delta_X >= 0 and delta_Y <= 0 then
+		alpha = 90 + alpha
+	end
+	return alpha
+end
+
+---@param m AdvUIRangeMarker
+function AdvancedUI.RangeMarker.Clear(m)
+	if m.Decal then
+		m.Decal:Destroy()
+	end
+	m.Decal = nil
+	if m.Models then
+		for _, e in ipairs(m.Models) do
+			e:Clear()
+		end
+		m.Models = nil
+	end
+end
+
+---@type table<string, fun(p:Position,tp:Position,id:number):number?,number?,number?>
+AdvancedUI.RangeMarker.StateMapping = {}
+function AdvancedUI.RangeMarker.StateMapping.SnipeCommand(p, tp, id)
+	local _, r = CppLogic.EntityType.Settler.GetAbilityDataSniper(Logic.GetEntityType(id))
+	return r
+end
+
+function AdvancedUI.RangeMarker.StateMapping.ShurikenCommand(p, tp, id)
+	local _, _, _, r, a = CppLogic.EntityType.Settler.GetAbilityDataShuriken(Logic.GetEntityType(id))
+	return r, nil, a
+end
+
+function AdvancedUI.RangeMarker.StateMapping.PlaceBombCommand(p, tp, id)
+	local _, _, r = CppLogic.EntityType.GetBombData(Entities.XD_Bomb1)
+	return nil, r
+end
+
+function AdvancedUI.RangeMarker.StateMapping.ConvertSettlerCommand(p, tp, id)
+	local s, m = CppLogic.EntityType.Settler.GetAbilityDataConvertSettler(Logic.GetEntityType(id))
+	tp.X, tp.Y = p.X, p.Y
+	return s, m
+end
+
+function AdvancedUI.RangeMarker.StateMapping.PlaceCannon(p, tp, id)
+	local _, t = CppLogic.UI.GetPlaceBuildingUCat()
+	if t == Entities.PU_Hero2_Cannon1 then
+		local a = CppLogic.EntityType.GetAutoAttackRange(Entities.PU_Hero2_Cannon1)
+		if a > 0 then
+			return nil, a
+		end
+	elseif t == Entities.PU_Hero3_TrapCannon then
+		local _, _, a = CppLogic.EntityType.GetAutoAttackRange(Entities.PU_Hero3_TrapCannon)
+		if a > 0 then
+			return nil, a
+		end
+	end
+end
+
+function AdvancedUI.RangeMarker.StateMapping.SendHawkCommand(p, tp, id)
+	local r = CppLogic.EntityType.Settler.GetAbilityDataHawk(Logic.GetEntityType(id))
+	local a = Logic.GetEntityExplorationRange(CppLogic.Entity.Settler.GetHawkOfHero(id))
+	return r, a
+end
+
+function AdvancedUI.RangeMarker.StateMapping.ScoutBinocularsCommand(p, tp, id)
+	local _, num, spac = CppLogic.EntityType.Settler.GetAbilityDataBinocular(Logic.GetEntityType(id))
+	return num * spac
+end
+
+function AdvancedUI.RangeMarker.StateMapping.PlaceTorch(p, tp, id)
+	local ty = CppLogic.EntityType.Settler.GetAbilityDataTorch(Logic.GetEntityType(id))
+	local dur, range = CppLogic.EntityType.GetTorchData(ty)
+	return nil, range * 100
+end
+
+function AdvancedUI.RangeMarker.StateMapping.PlaceKegCommand(p, tp, id)
+	local _, _, ty = CppLogic.EntityType.Settler.GetAbilityDataSabotage(Logic.GetEntityType(id))
+	local dmg, perc, del, range = CppLogic.EntityType.GetKegData(ty)
+	return nil, range
+end
+
+---@type table<string, fun(p:Position,tp:Position,id:number):number?,number?>
+AdvancedUI.RangeMarker.WidgetMapping = {}
+function AdvancedUI.RangeMarker.WidgetMapping.Hero1_ProtectUnits(p, tp, id)
+	local r = CppLogic.EntityType.Settler.GetAbilityDataFear(Logic.GetEntityType(id))
+	return r
+end
+
+AdvancedUI.RangeMarker.WidgetMapping.Hero7_InflictFear = AdvancedUI.RangeMarker.WidgetMapping.Hero1_ProtectUnits
+AdvancedUI.RangeMarker.WidgetMapping.Hero11_FireworksFear = AdvancedUI.RangeMarker.WidgetMapping.Hero1_ProtectUnits
+function AdvancedUI.RangeMarker.WidgetMapping.Hero4_CircularAttack(p, tp, id)
+	local _, _, r = CppLogic.EntityType.Settler.GetAbilityDataCircularAttack(Logic.GetEntityType(id))
+	return r
+end
+
+AdvancedUI.RangeMarker.WidgetMapping.Hero8_Poison = AdvancedUI.RangeMarker.WidgetMapping.Hero4_CircularAttack
+AdvancedUI.RangeMarker.WidgetMapping.Hero12_PoisonRange = AdvancedUI.RangeMarker.WidgetMapping.Hero4_CircularAttack
+function AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar(p, tp, id)
+	local _, _, _, r = CppLogic.EntityType.Settler.GetAbilityDataRangedEffect(Logic.GetEntityType(id))
+	return r
+end
+
+AdvancedUI.RangeMarker.WidgetMapping.Hero3_Heal = AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar
+AdvancedUI.RangeMarker.WidgetMapping.Hero6_Bless = AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar
+AdvancedUI.RangeMarker.WidgetMapping.Hero7_Madness = AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar
+AdvancedUI.RangeMarker.WidgetMapping.Hero8_MoraleDamage = AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar
+AdvancedUI.RangeMarker.WidgetMapping.Hero9_Berserk = AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar
+AdvancedUI.RangeMarker.WidgetMapping.Hero10_LongRangeAura = AdvancedUI.RangeMarker.WidgetMapping.Hero4_AuraOfWar
+function AdvancedUI.RangeMarker.WidgetMapping.Hero11_FireworksMotivate(p, tp, id)
+	local r = CppLogic.EntityType.Settler.GetAbilityDataMotivate(Logic.GetEntityType(id))
+	return r
+end
+
+function AdvancedUI.RangeMarker.WidgetMapping.Scout_FindResources(p, tp, id)
+	local r = CppLogic.EntityType.Settler.GetAbilityDataFindRes(Logic.GetEntityType(id))
+	return r
+end
+
+function AdvancedUI.RangeMarker.Show()
+	local id = GUI.GetSelectedEntity()
+	local is_top = false
+	if IsValid(id) then
+		local top = Logic.GetFoundationTop(id)
+		if IsValid(top) then
+			id = top
+			is_top = true
+		end
+	end
+	if IsDestroyed(id) or not (Logic.IsLeader(id) == 1 or is_top) then
+		AdvancedUI.RangeMarker.Clear(AdvancedUI.RangeMarker.AutoAttack)
+		AdvancedUI.RangeMarker.Clear(AdvancedUI.RangeMarker.AoE)
+		return
+	end
+
+	local autoattack, aoe, coneOpen = nil, nil, nil
+	local p = GetPosition(id)
+	local tx, ty = GUI.Debug_GetMapPositionUnderMouse()
+	local guiState = GUI.GetCurrentStateName()
+	local t = {X = tx, Y = ty}
+
+	if AdvancedUI.RangeMarker.StateMapping[guiState] then
+		autoattack, aoe, coneOpen = AdvancedUI.RangeMarker.StateMapping[guiState](p, t, id)
+	else
+		local x, y = GUI.GetMousePosition()
+		local dx, dy = GUI.GetScreenSize()
+		x = x / dx * 1024
+		y = y / dy * 768
+		local wid = CppLogic.UI.GetWidgetAtPosition("root", x, y)
+		local done = false
+		if wid ~= 0 then
+			local widn = CppLogic.UI.GetWidgetName(wid)
+			if AdvancedUI.RangeMarker.WidgetMapping[widn] then
+				autoattack, aoe = AdvancedUI.RangeMarker.WidgetMapping[widn](p, t, id)
+				done = true
+			end
+		end
+		if not done then
+			if Logic.IsEntityInCategory(id, EntityCategories.Melee) == 0 then
+				autoattack = CppLogic.Entity.GetAutoAttackMaxRange(id)
+			end
+			local _, _, a = CppLogic.EntityType.GetAutoAttackRange(Logic.GetEntityType(id))
+			if a > 0 then
+				aoe = a
+			end
+		end
+	end
+
+	if autoattack and coneOpen then
+		AdvancedUI.RangeMarker.Update(AdvancedUI.RangeMarker.AutoAttack, p, autoattack, coneOpen, AdvancedUI.RangeMarker.GetAngleBetween(t, p))
+	elseif autoattack then
+		AdvancedUI.RangeMarker.Update(AdvancedUI.RangeMarker.AutoAttack, p, autoattack)
+	else
+		AdvancedUI.RangeMarker.Clear(AdvancedUI.RangeMarker.AutoAttack)
+	end
+	if aoe then
+		AdvancedUI.RangeMarker.Update(AdvancedUI.RangeMarker.AoE, t, aoe)
+	else
+		AdvancedUI.RangeMarker.Clear(AdvancedUI.RangeMarker.AoE)
+	end
+end
+
+---@enum AdvancedUIProdEntryType
+AdvancedUI.ProdQueueEntryType = {
+	Tech = 1,
+	Construct = 2,
+	Upgrade = 3,
+	Train = 4,
+	Cannon = 5,
+	Serf = 6,
+}
+
+---@class AdvancedUIProdEntry
+---@field Player number
+---@field Material number|string|fun(w:number)
+---@field Progress fun(e:AdvancedUIProdEntry):number,number
+---@field Tooltip string
+---@field Select number[]
+---@field SelectCurrent number?
+---@field Id number
+---@field Type AdvancedUIProdEntryType
+---@field Upgrade number
+
+---@type CPPLAutoScroll<AdvancedUIProdEntry>
+AdvancedUI.ProdQueueScroll = AutoScroll.Init("ProductionQueueScroll", nil, nil, nil, true)
+
+function AdvancedUI.ProdQueueUpdateButton()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local e = AdvancedUI.ProdQueueScroll:GetElementOf(w, 1)
+	if not e then
+		return
+	end
+	if type(e.Material) == "function" then
+		e.Material(w)
+	else
+		---@diagnostic disable-next-line: param-type-mismatch
+		XGUIEng.TransferMaterials(e.Material, w)
+	end
+end
+
+function AdvancedUI.ProdQueueTooltipButton()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local e = AdvancedUI.ProdQueueScroll:GetElementOf(w, 1)
+	if not e then
+		return
+	end
+	XGUIEng.SetText("TooltipBottomText", e.Tooltip)
+	XGUIEng.SetText("TooltipBottomShortCut", "")
+	XGUIEng.SetText("TooltipBottomCosts", "")
+end
+
+function AdvancedUI.ProdQueueActionButton()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local e = AdvancedUI.ProdQueueScroll:GetElementOf(w, 1)
+	if not e then
+		return
+	end
+	if not e.SelectCurrent then
+		e.SelectCurrent = 1
+	else
+		e.SelectCurrent = math.mod(e.SelectCurrent, table.getn(e.Select)) + 1
+	end
+	local id = e.Select[e.SelectCurrent]
+	local p = GetPosition(id)
+	Camera.ScrollSetLookAt(p.X, p.Y)
+	GUI.SetSelectedEntity(id)
+end
+
+function AdvancedUI.ProdQueueUpdateBar()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local e = AdvancedUI.ProdQueueScroll:GetElementOf(w, 1)
+	if not e then
+		return
+	end
+	local r, g, b = GUI.GetPlayerColor(e.Player)
+	XGUIEng.SetMaterialColor(w, 0, r, g, b, 255)
+	XGUIEng.SetProgressBarValues(w, e:Progress())
+end
+
+function AdvancedUI.ProdQueueUpdateAmount()
+	local w = XGUIEng.GetCurrentWidgetID()
+	local e = AdvancedUI.ProdQueueScroll:GetElementOf(w, 1)
+	if not e then
+		return
+	end
+	local n = table.getn(e.Select)
+	local txt = n > 1 and tostring(n) or ""
+	XGUIEng.SetText(w, txt)
+
+	local up = e.Upgrade
+	if up == 1 then
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 0, 0, 0.25, 0.25, 0.25)
+		XGUIEng.SetMaterialTexture(w, 0, "data\\graphics\\textures\\gui\\upgrade.png")
+		XGUIEng.SetMaterialColor(w, 0, 255, 255, 255, 255)
+	elseif up == 2 then
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 0, 0, 0.5, 0.25, 0.25)
+		XGUIEng.SetMaterialTexture(w, 0, "data\\graphics\\textures\\gui\\upgrade.png")
+		XGUIEng.SetMaterialColor(w, 0, 255, 255, 255, 255)
+	elseif up == 3 then
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 0, 0, 0.75, 0.25, 0.25)
+		XGUIEng.SetMaterialTexture(w, 0, "data\\graphics\\textures\\gui\\upgrade.png")
+		XGUIEng.SetMaterialColor(w, 0, 255, 255, 255, 255)
+	else
+		XGUIEng.SetMaterialColor(w, 0, 255, 255, 255, 0)
+	end
+end
+
+---@param p nil|AdvancedUIProdEntry[]
+function AdvancedUI.ProdQueueReInit(p)
+	if XGUIEng.IsWidgetExisting("ProductionQueueScroll") == 0 then
+		return
+	end
+	if not p then
+		p = AdvancedUI.ProdQueueScroll.Over
+	end
+	AdvancedUI.ProdQueueScroll:SetDataToScrollOver(p)
+end
+
+---@param e AdvancedUIProdEntry
+function AdvancedUI.ProdQueueInsert(e)
+	table.insert(AdvancedUI.ProdQueueScroll.Over, e)
+	AdvancedUI.ProdQueueReInit()
+end
+
+---@param p fun(e:AdvancedUIProdEntry):boolean
+---@return AdvancedUIProdEntry?
+function AdvancedUI.ProdQueueTryFind(p)
+	for _, e in ipairs(AdvancedUI.ProdQueueScroll.Over) do
+		if p(e) then
+			return e
+		end
+	end
+	return nil
+end
+
+---@param p fun(e:AdvancedUIProdEntry):boolean
+function AdvancedUI.ProdQueueRemove(p)
+	for k = table.getn(AdvancedUI.ProdQueueScroll.Over), 1, -1 do
+		local v = AdvancedUI.ProdQueueScroll.Over[k]
+		if p(v) then
+			table.remove(AdvancedUI.ProdQueueScroll.Over, k)
+		end
+	end
+	AdvancedUI.ProdQueueReInit()
+end
+
+---@param id number
+function AdvancedUI.ProdQueueRemoveId(id)
+	for k = table.getn(AdvancedUI.ProdQueueScroll.Over), 1, -1 do
+		---@type AdvancedUIProdEntry
+		local v = AdvancedUI.ProdQueueScroll.Over[k]
+		for i = table.getn(v.Select), 1, -1 do
+			if v.Select[i] == id then
+				table.remove(v.Select, i)
+			end
+		end
+		if not v.Select[1] then
+			table.remove(AdvancedUI.ProdQueueScroll.Over, k)
+		end
+	end
+	AdvancedUI.ProdQueueReInit()
+end
+
+---@param p number
+---@return boolean
+function AdvancedUI.ProdQueueForPlayer(p)
+	return p == GUI.GetPlayerID()
+end
+
+---@param tech number
+---@param p number
+---@param ent number
+---@return AdvancedUIProdEntry
+function AdvancedUI.MakeResearchEntry(tech, p, ent)
+	return {
+		Material = gvGUI_TechnologyButtonIDArray[tech],
+		Player = p,
+		Progress = function(e)
+			return Logic.GetTechnologyProgress(e.Player, e.Id), 100
+		end,
+		Id = tech,
+		Select = {ent},
+		Tooltip = AdvancedUI.GetName(tech, Technologies),
+		Type = AdvancedUI.ProdQueueEntryType.Tech,
+		Upgrade = 0,
+	}
+end
+
+function AdvancedUI.OnResearchStart()
+	local p = Event.GetPlayerID()
+	if not AdvancedUI.ProdQueueForPlayer(p) then
+		return
+	end
+	local tech = Event.GetTechnologyType()
+	local ent = Event.GetEntityID()
+	AdvancedUI.ProdQueueInsert(AdvancedUI.MakeResearchEntry(tech, p, ent))
+end
+
+function AdvancedUI.OnResearchDone()
+	local p = Event.GetPlayerID()
+	local tech = Event.GetTechnologyType()
+	AdvancedUI.ProdQueueRemove(function(e)
+		return e.Player == p and e.Id == tech and e.Type == AdvancedUI.ProdQueueEntryType.Tech
+	end)
+end
+
+---@type table<number, string|fun(w:number)>
+AdvancedUI.EntityButtons = {
+	[Entities.PB_Residence1] = "Build_Residence",
+	[Entities.PB_Farm1] = "Build_Farm",
+	[Entities.PB_ClayMine1] = "Build_Mine",
+	[Entities.PB_StoneMine1] = "Build_Mine",
+	[Entities.PB_IronMine1] = "Build_Mine",
+	[Entities.PB_SulfurMine1] = "Build_Mine",
+	[Entities.PB_VillageCenter1] = "Build_Village",
+	[Entities.PB_University1] = "Build_University",
+	[Entities.PB_Monastery1] = "Build_Monastery",
+	[Entities.PB_Market1] = "Build_Market",
+	[Entities.PB_Brickworks1] = "Build_Brickworks",
+	[Entities.PB_Sawmill1] = "Build_Sawmill",
+	[Entities.PB_Blacksmith1] = "Build_Blacksmith",
+	[Entities.PB_Alchemist1] = "Build_Alchemist",
+	[Entities.PB_StoneMason1] = "Build_Stonemason",
+	[Entities.PB_Bank1] = "Build_Bank",
+	[Entities.PB_WeatherTower1] = "Build_Weathermachine",
+	[Entities.PB_PowerPlant1] = "Build_PowerPlant",
+	[Entities.PB_Barracks1] = "Build_Barracks",
+	[Entities.PB_Archery1] = "Build_Archery",
+	[Entities.PB_Stable1] = "Build_Stables",
+	[Entities.PB_Foundry1] = "Build_Foundry",
+	[Entities.PB_Tower1] = "Build_Tower",
+	[Entities.PB_Headquarters1] = function(w)
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 0, 0, 0.5, 0.25, 0.5)
+		XGUIEng.SetMaterialTexture(w, 0, "data\\graphics\\textures\\gui\\build_headquarters.png")
+		XGUIEng.SetMaterialColor(w, 0, 255, 255, 255, 255)
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 1, 0.25, 0.5, 0.25, 0.5)
+		XGUIEng.SetMaterialTexture(w, 1, "data\\graphics\\textures\\gui\\build_headquarters.png")
+		XGUIEng.SetMaterialColor(w, 1, 255, 255, 255, 255)
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 2, 0.5, 0.5, 0.25, 0.5)
+		XGUIEng.SetMaterialTexture(w, 2, "data\\graphics\\textures\\gui\\build_headquarters.png")
+		XGUIEng.SetMaterialColor(w, 2, 255, 255, 255, 255)
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 3, 0, 0.5, 0.25, 0.5)
+		XGUIEng.SetMaterialTexture(w, 3, "data\\graphics\\textures\\gui\\build_headquarters.png")
+		XGUIEng.SetMaterialColor(w, 3, 100, 100, 100, 150)
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 4, 0.75, 0.5, 0.25, 0.5)
+		XGUIEng.SetMaterialTexture(w, 4, "data\\graphics\\textures\\gui\\build_headquarters.png")
+		XGUIEng.SetMaterialColor(w, 4, 255, 255, 255, 255)
+		CppLogic.UI.WidgetMaterialSetTextureCoordinates(w, 10, 0, 0, 0.25, 0.25)
+		XGUIEng.SetMaterialColor(w, 10, 255, 255, 255, 0)
+	end,
+	[Entities.PB_Beautification01] = "Build_Beautification01",
+	[Entities.PB_Beautification02] = "Build_Beautification02",
+	[Entities.PB_Beautification03] = "Build_Beautification03",
+	[Entities.PB_Beautification04] = "Build_Beautification04",
+	[Entities.PB_Beautification05] = "Build_Beautification05",
+	[Entities.PB_Beautification06] = "Build_Beautification06",
+	[Entities.PB_Beautification07] = "Build_Beautification07",
+	[Entities.PB_Beautification08] = "Build_Beautification08",
+	[Entities.PB_Beautification09] = "Build_Beautification09",
+	[Entities.PB_Beautification10] = "Build_Beautification10",
+	[Entities.PB_Beautification11] = "Build_Beautification11",
+	[Entities.PB_Beautification12] = "Build_Beautification12",
+}
+
+---@type table<number, string|fun(w:number)>
+AdvancedUI.TrainingButtons = {
+	[UpgradeCategories.LeaderSword] = "Buy_LeaderSword",
+	[UpgradeCategories.LeaderPoleArm] = "Buy_LeaderSpear",
+	[UpgradeCategories.LeaderBow] = "Buy_LeaderBow",
+	[UpgradeCategories.LeaderRifle] = "Buy_LeaderRifle",
+	[UpgradeCategories.LeaderCavalry] = "Buy_LeaderCavalryLight",
+	[UpgradeCategories.LeaderHeavyCavalry] = "Buy_LeaderCavalryHeavy",
+}
+
+---@type table<number, string|fun(w:number)>
+AdvancedUI.CannonButtons = {
+	[Entities.PV_Cannon1] = "Buy_Cannon1",
+	[Entities.PV_Cannon2] = "Buy_Cannon2",
+	[Entities.PV_Cannon3] = "Buy_Cannon3",
+	[Entities.PV_Cannon4] = "Buy_Cannon4",
+}
+
+if Entities.PB_GunsmithWorkshop1 then
+	AdvancedUI.EntityButtons[Entities.PB_GunsmithWorkshop1] = "Build_GunsmithWorkshop"
+	AdvancedUI.EntityButtons[Entities.PB_Tavern1] = "Build_Tavern"
+	AdvancedUI.EntityButtons[Entities.PB_MasterBuilderWorkshop] = "Build_MasterBuilderWorkshop"
+
+	AdvancedUI.TrainingButtons[UpgradeCategories.Scout] = "Buy_Scout"
+	AdvancedUI.TrainingButtons[UpgradeCategories.Thief] = "Buy_Thief"
+end
+
+---@param ty number
+---@param pl number
+---@param id number
+---@return AdvancedUIProdEntry
+function AdvancedUI.MakeConstructionEntry(ty, pl, id)
+	return {
+		Material = AdvancedUI.EntityButtons[ty],
+		Player = pl,
+		Progress = function(e)
+			local h = 0
+			for _, id in ipairs(e.Select) do
+				local c = CppLogic.Entity.Building.GetHeight(id)
+				if c > h then
+					h = c
+				end
+			end
+			return h * 100, 100
+		end,
+		Select = {id},
+		Tooltip = AdvancedUI.GetName(ty, Entities),
+		Type = AdvancedUI.ProdQueueEntryType.Construct,
+		Id = ty,
+		Upgrade = 0,
+	}
+end
+
+function AdvancedUI.OnEntityCreated()
+	local id = Event.GetEntityID()
+	local pl = Logic.EntityGetPlayer(id)
+	if not AdvancedUI.ProdQueueForPlayer(pl) then
+		return
+	end
+	if Logic.IsBuilding(id) == 1 and Logic.IsConstructionComplete(id) == 0 then
+		local ty = Logic.GetEntityType(id)
+		if not AdvancedUI.EntityButtons[ty] then
+			return
+		end
+
+		local e = AdvancedUI.ProdQueueTryFind(function(e)
+			return e.Type == AdvancedUI.ProdQueueEntryType.Construct and e.Player == pl and e.Id == ty
+		end)
+		if e then
+			table.insert(e.Select, id)
+		else
+			AdvancedUI.ProdQueueInsert(AdvancedUI.MakeConstructionEntry(ty, pl, id))
+		end
+	end
+end
+
+function AdvancedUI.EventRemoveId()
+	local id = Event.GetEntityID()
+	AdvancedUI.ProdQueueRemoveId(id)
+end
+
+function AdvancedUI.EventRemoveId1()
+	local id = Event.GetEntityID1()
+	AdvancedUI.ProdQueueRemoveId(id)
+end
+
+function AdvancedUI.OnBuildingConstructionComplete(bid, pid)
+	AdvancedUI.GameCallback_OnBuildingConstructionComplete(bid, pid)
+	AdvancedUI.ProdQueueRemoveId(bid)
+end
+
+---@param id number
+---@param pl number
+---@param nextTy number
+---@param ind number
+---@param firstTy number
+---@return AdvancedUIProdEntry
+function AdvancedUI.MakeUpgradeEntry(id, pl, nextTy, ind, firstTy)
+	return {
+		Material = AdvancedUI.EntityButtons[firstTy],
+		Player = pl,
+		Progress = function(e)
+			local m = Logic.GetTotalUpgradeTimeForBuilding(e.Select[1])
+			local h = 0
+			for _, id in ipairs(e.Select) do
+				local c = Logic.GetRemainingUpgradeTimeForBuilding(id)
+				if c > h then
+					h = c
+				end
+			end
+			return m - h, m
+		end,
+		Select = {id},
+		Tooltip = AdvancedUI.GetName(nextTy, Entities),
+		Id = nextTy,
+		Type = AdvancedUI.ProdQueueEntryType.Upgrade,
+		Upgrade = ind,
+	}
+end
+
+function AdvancedUI.OnUpgradeStarted()
+	local id = Event.GetEntityID()
+	local pl = Logic.EntityGetPlayer(id)
+	if not AdvancedUI.ProdQueueForPlayer(pl) then
+		return
+	end
+	local ty = Logic.GetEntityType(id)
+	local nextTy = nil
+	local ucatid = Logic.GetUpgradeCategoryByBuildingType(ty)
+	if ucatid == 0 then
+		return
+	end
+	local ucat = {Logic.GetBuildingTypesInUpgradeCategory(ucatid)}
+	if not AdvancedUI.EntityButtons[ucat[2]] then
+		return
+	end
+	local ind = 0
+	for i = 2, ucat[1] do
+		if ucat[i] == ty then
+			nextTy = ucat[i + 1]
+			ind = i - 1
+			break
+		end
+	end
+	if not nextTy or not AdvancedUI.EntityButtons[ucat[2]] then
+		return
+	end
+
+	local e = AdvancedUI.ProdQueueTryFind(function(e)
+		return e.Type == AdvancedUI.ProdQueueEntryType.Upgrade and e.Player == pl and e.Id == nextTy
+	end)
+	if e then
+		table.insert(e.Select, id)
+	else
+		AdvancedUI.ProdQueueInsert(AdvancedUI.MakeUpgradeEntry(id, pl, nextTy, ind, ucat[2]))
+	end
+end
+
+---@param ucat number
+---@param pl number
+---@param id number
+---@param ty number
+---@return AdvancedUIProdEntry
+function AdvancedUI.MakeTrainingEntry(ucat, pl, id, ty)
+	return {
+		Material = AdvancedUI.TrainingButtons[ucat],
+		Player = pl,
+		Progress = function(e)
+			local h = 0
+			for _, id in ipairs(e.Select) do
+				local c, t = CppLogic.Entity.Settler.GetTrainingProgress(id)
+				c = c / t
+				if c > h then
+					h = c
+				end
+			end
+			return h * 100, 100
+		end,
+		Select = {id},
+		Tooltip = AdvancedUI.GetName(ty, Entities),
+		Id = ucat,
+		Type = AdvancedUI.ProdQueueEntryType.Train,
+		Upgrade = 0,
+	}
+end
+
+function AdvancedUI.OnTrainingStart()
+	local id = Event.GetEntityID2()
+	local ty = Logic.GetEntityType(id)
+	local ucat = CppLogic.EntityType.Settler.GetUpgradeCategory(ty)
+	local pl = Logic.EntityGetPlayer(id)
+	if not AdvancedUI.ProdQueueForPlayer(pl) then
+		return
+	end
+	if not AdvancedUI.TrainingButtons[ucat] then
+		return
+	end
+	local e = AdvancedUI.ProdQueueTryFind(function(e)
+		return e.Type == AdvancedUI.ProdQueueEntryType.Train and e.Player == pl and e.Id == ucat
+	end)
+	if e then
+		table.insert(e.Select, id)
+	else
+		AdvancedUI.ProdQueueInsert(AdvancedUI.MakeTrainingEntry(ucat, pl, id, ty))
+	end
+end
+
+---@param ct number
+---@param pl number
+---@param id number
+---@return AdvancedUIProdEntry
+function AdvancedUI.MakeCannonEntry(ct, pl, id)
+	return {
+		Material = AdvancedUI.CannonButtons[ct],
+		Player = pl,
+		Progress = function(e)
+			local h = 0
+			for _, id in ipairs(e.Select) do
+				local c = Logic.GetCannonProgress(id)
+				if c > h then
+					h = c
+				end
+			end
+			return h, 100
+		end,
+		Select = {id},
+		Tooltip = AdvancedUI.GetName(ct, Entities),
+		Id = ct,
+		Type = AdvancedUI.ProdQueueEntryType.Cannon,
+		Upgrade = 0,
+	}
+end
+
+function AdvancedUI.OnCannonStart()
+	local id = Event.GetEntityID()
+	local pl = Logic.EntityGetPlayer(id)
+	if not AdvancedUI.ProdQueueForPlayer(pl) then
+		return
+	end
+	local ct = CppLogic.Entity.Building.FoundryGetCannonTypeInConstruction(id)
+	if not AdvancedUI.CannonButtons[ct] then
+		return
+	end
+	local e = AdvancedUI.ProdQueueTryFind(function(e)
+		return e.Type == AdvancedUI.ProdQueueEntryType.Cannon and e.Player == pl and e.Id == ct
+	end)
+	if e then
+		table.insert(e.Select, id)
+	else
+		AdvancedUI.ProdQueueInsert(AdvancedUI.MakeCannonEntry(ct, pl, id))
+	end
+end
+
+function AdvancedUI.OnCannonConstructionComplete(build, any)
+	AdvancedUI.GameCallback_OnCannonConstructionCompleteOrig(build, any)
+	AdvancedUI.ProdQueueRemoveId(build)
+end
+
+---@param pl number
+---@param id number
+---@param ty number
+---@return AdvancedUIProdEntry
+function AdvancedUI.MakeSerfEntry(pl, id, ty)
+	return {
+		Material = "Buy_Serf",
+		Player = pl,
+		Progress = function(e)
+			local h = 0
+			for _, id in ipairs(e.Select) do
+				local c, t = CppLogic.Entity.Settler.GetTrainingProgress(id)
+				c = c / t
+				if c > h then
+					h = c
+				end
+			end
+			return h * 100, 100
+		end,
+		Select = {id},
+		Tooltip = AdvancedUI.GetName(ty, Entities),
+		Id = ty,
+		Type = AdvancedUI.ProdQueueEntryType.Serf,
+		Upgrade = 0,
+	}
+end
+
+function AdvancedUI.OnBuySerf()
+	local id = Event.GetEntityID2()
+	local pl = Logic.EntityGetPlayer(id)
+	if not AdvancedUI.ProdQueueForPlayer(pl) then
+		return
+	end
+	local ty = Logic.GetEntityType(id)
+	local e = AdvancedUI.ProdQueueTryFind(function(e)
+		return e.Type == AdvancedUI.ProdQueueEntryType.Serf and e.Player == pl and e.Id == ty
+	end)
+	if e then
+		table.insert(e.Select, id)
+	else
+		AdvancedUI.ProdQueueInsert(AdvancedUI.MakeSerfEntry(pl, id, ty))
+	end
+end
+
+function AdvancedUI.ClearLeftSerfs()
+	local rem = false
+	for k = table.getn(AdvancedUI.ProdQueueScroll.Over), 1, -1 do
+		---@type AdvancedUIProdEntry
+		local v = AdvancedUI.ProdQueueScroll.Over[k]
+		if v.Type == AdvancedUI.ProdQueueEntryType.Serf then
+			for i = table.getn(v.Select), 1, -1 do
+				local id = v.Select[i]
+				local e, l = CppLogic.Entity.Settler.GetEnteredBuilding(id)
+				if e == 0 and l == 0 then
+					table.remove(v.Select, i)
+				end
+			end
+			if not v.Select[1] then
+				table.remove(AdvancedUI.ProdQueueScroll.Over, k)
+				rem = true
+			end
+		end
+	end
+	if rem then
+		AdvancedUI.ProdQueueReInit()
+	end
+end
+
+function AdvancedUI.RebuildProductionQueue()
+	---@type AdvancedUIProdEntry[]
+	local d = {}
+	---@type AdvancedUIProdEntry?
+	local serfs = nil
+	---@type table<number, AdvancedUIProdEntry>
+	local construct = {}
+	---@type table<number, AdvancedUIProdEntry>
+	local upgrade = {}
+	---@type table<number, AdvancedUIProdEntry>
+	local recruit = {}
+	---@type table<number, AdvancedUIProdEntry>
+	local cannon = {}
+	for id in CppLogic.Entity.EntityIterator(CppLogic.Entity.Predicates.IsCombatRelevant()) do
+		local pl = Logic.EntityGetPlayer(id)
+		if AdvancedUI.ProdQueueForPlayer(pl) then
+			local ty = Logic.GetEntityType(id)
+			if Logic.IsBuilding(id) == 1 and not CppLogic.Entity.Building.IsConstructionSite(id) then
+				if Logic.IsConstructionComplete(id) == 0 then
+					if AdvancedUI.EntityButtons[ty] then
+						if construct[ty] then
+							table.insert(construct[ty], id)
+						else
+							local e = AdvancedUI.MakeConstructionEntry(ty, pl, id)
+							table.insert(d, e)
+							construct[ty] = e.Select
+						end
+					end
+				elseif Logic.GetTechnologyResearchedAtBuilding(id) ~= 0 then
+					local t = Logic.GetTechnologyResearchedAtBuilding(id)
+					local e = AdvancedUI.MakeResearchEntry(t, pl, id)
+					table.insert(d, e)
+				elseif Logic.GetRemainingUpgradeTimeForBuilding(id) < Logic.GetTotalUpgradeTimeForBuilding(id) then
+					local nextTy = nil
+					local ucatid = Logic.GetUpgradeCategoryByBuildingType(ty)
+					if ucatid ~= 0 then
+						local ucat = {Logic.GetBuildingTypesInUpgradeCategory(ucatid)}
+						if AdvancedUI.EntityButtons[ucat[2]] then
+							local ind = 0
+							for i = 2, ucat[1] do
+								if ucat[i] == ty then
+									nextTy = ucat[i + 1]
+									ind = i - 1
+									break
+								end
+							end
+							if nextTy then
+								if upgrade[ty] then
+									table.insert(upgrade[ty], id)
+								else
+									local e = AdvancedUI.MakeUpgradeEntry(id, pl, nextTy, ind, ucat[2])
+									table.insert(d, e)
+									upgrade[ty] = e.Select
+								end
+							end
+						end
+					end
+				elseif ty == Entities.PB_Foundry1 or ty == Entities.PB_Foundry2 then
+					local ct = CppLogic.Entity.Building.FoundryGetCannonTypeInConstruction(id)
+					if ct and AdvancedUI.CannonButtons[ct] then
+						if cannon[ct] then
+							table.insert(cannon[ct], id)
+						else
+							local e = AdvancedUI.MakeCannonEntry(ct, pl, id)
+							table.insert(d, e)
+							cannon[ct] = e.Select
+						end
+					end
+				end
+			elseif Logic.IsSerf(id) == 1 then
+				local en, le = CppLogic.Entity.Settler.GetEnteredBuilding(id)
+				if en ~= 0 or le ~= 0 then
+					if serfs then
+						table.insert(serfs, id)
+					else
+						local e = AdvancedUI.MakeSerfEntry(pl, id, Entities.PU_Serf)
+						table.insert(d, e)
+						serfs = e.Select
+					end
+				end
+			elseif Logic.IsLeader(id) == 1 and Logic.LeaderGetBarrack(id) ~= 0 then
+				local ucat = CppLogic.EntityType.Settler.GetUpgradeCategory(ty)
+				if recruit[ucat] then
+					table.insert(recruit[ucat], id)
+				else
+					local e = AdvancedUI.MakeTrainingEntry(ucat, pl, id, ty)
+					table.insert(d, e)
+					recruit[ucat] = e.Select
+				end
+			end
+		end
+	end
+	AdvancedUI.ProdQueueReInit(d)
+end
+
+function AdvancedUI.InitStatWidgets()
+	-- manual func overrides
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsHealth_Tooltip", function() AdvancedUI.GUITooltip_DetailsHealthBar() end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsArmor_Tooltip", function() AdvancedUI.GUITooltip_Armor() end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsDamage_Tooltip", function() AdvancedUI.GUITooltip_Damage() end)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsDamage_Amount", function() AdvancedUI.GUIUpdate_Damage() end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsExperience_Tooltip", function() AdvancedUI.GUITooltip_Experience() end)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsArmor_Amount", function() AdvancedUI.GUIUpdate_Armor() end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero1_SendHawk", function() AdvancedUI.GUITooltip_AbilityHawk("MenuHero1/command_sendhawk", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero1_ProtectUnits", function() AdvancedUI.GUITooltip_AbilityFear("MenuHero1/command_protectunits", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero2_PlaceBomb", function() AdvancedUI.GUITooltip_AbilityBomb("MenuHero2/command_bomb", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero2_BuildCannon",
+										  function() AdvancedUI.GUITooltip_AbilityPlaceCannon("MenuHero2/command_buildcannon", "KeyBindings/HeroAbility2", Entities.PU_Hero2_Cannon1) end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero3_BuildTrap",
+										  function()
+											  AdvancedUI.GUITooltip_AbilityPlaceCannon("MenuHero3/command_buildTrap", "KeyBindings/HeroAbility1", Entities
+												  .PU_Hero3_TrapCannon)
+										  end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero3_Heal", function() AdvancedUI.GUITooltip_AbilityRangedEffect("MenuHero3/command_heal", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero4_CircularAttack",
+										  function() AdvancedUI.GUITooltip_AbilityCircularAttack("MenuHero4/command_circularattack", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero4_AuraOfWar", function() AdvancedUI.GUITooltip_AbilityRangedEffect("MenuHero4/command_auraofwar", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero5_Camouflage", function() AdvancedUI.GUITooltip_AbilityCamo("MenuHero5/command_camouflage", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero5_Summon", function() AdvancedUI.GUITooltip_AbilitySummon("MenuHero5/command_summon", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero6_Bless", function() AdvancedUI.GUITooltip_AbilityRangedEffect("MenuHero6/command_bless", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero6_ConvertSettler",
+										  function() AdvancedUI.GUITooltip_AbilityConvert("MenuHero6/command_convertbuilding", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero7_InflictFear", function() AdvancedUI.GUITooltip_AbilityFear("MenuHero7/command_inflictFear", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero7_Madness", function() AdvancedUI.GUITooltip_AbilityRangedEffect("MenuHero7/command_madness", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero8_Poison", function() AdvancedUI.GUITooltip_AbilityCircularAttack("MenuHero8/command_poison", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero8_MoraleDamage",
+										  function() AdvancedUI.GUITooltip_AbilityRangedEffect("MenuHero8/command_moraledamage", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero9_Berserk", function() AdvancedUI.GUITooltip_AbilityRangedEffect("MenuHero9/command_berserk", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero9_CallWolfs", function() AdvancedUI.GUITooltip_AbilitySummon("MenuHero9/command_callwolfs", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero10_SniperAttack", function() AdvancedUI.GUITooltip_AbilitySnipe("AOMenuHero10/command_sniperattack", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero10_LongRangeAura",
+										  function() AdvancedUI.GUITooltip_AbilityRangedEffect("AOMenuHero10/command_longrangeaura", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero11_Shuriken", function() AdvancedUI.GUITooltip_AbilityShuriken("AOMenuHero11/command_Shuriken", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero11_FireworksFear", function() AdvancedUI.GUITooltip_AbilityFear("AOMenuHero11/command_FireworksFear", "KeyBindings/HeroAbility2") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero11_FireworksMotivate",
+										  function() AdvancedUI.GUITooltip_AbilityMotivate("AOMenuHero11/command_fireworksmotivate", "KeyBindings/HeroAbility3") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero12_PoisonArrows",
+										  function() AdvancedUI.GUITooltip_AbilityShuriken("AOMenuHero12/command_poisonarrows", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Hero12_PoisonRange",
+										  function() AdvancedUI.GUITooltip_AbilityCircularAttack("AOMenuHero12/command_PoisonRange", "KeyBindings/HeroAbility2") end)
+
+	CppLogic.UI.WidgetOverrideTooltipFunc("Scout_UseBinocular",
+										  function() AdvancedUI.GUITooltip_AbilityBinoculars("AOMenuScout/command_usebinocular_normal", "KeyBindings/HeroAbility1") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Scout_FindResources",
+										  function()
+											  AdvancedUI.GUITooltip_AbilityFindRes(Technologies.T_ScoutFindResources, "AOMenuScout/command_findresources",
+																				   "KeyBindings/HeroAbility2")
+										  end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Scout_Torches",
+										  function() AdvancedUI.GUITooltip_AbilityTorch(Technologies.T_ScoutTorches, "AOMenuScout/command_torches", "KeyBindings/HeroAbility3") end)
+	CppLogic.UI.WidgetOverrideTooltipFunc("Thief_PlaceExplosives",
+										  function()
+											  AdvancedUI.GUITooltip_AbilitySabotage(Technologies.T_ThiefSabotage, "AOMenuThief/command_PlaceExplosives",
+																					"KeyBindings/HeroAbility1")
+										  end)
+
+	-- correct existing widgets
+	XGUIEng.SetWidgetPositionAndSize("Details_Generic", 454, 0, 77, 200)
+	XGUIEng.SetWidgetPositionAndSize("DetailsArmor", 0, 116, 77, 20)
+	XGUIEng.SetWidgetPositionAndSize("DetailsHealth", 8, 32, 69, 20)
+	XGUIEng.SetWidgetPositionAndSize("DetailsDamage", 0, 131, 77, 20)
+	XGUIEng.SetWidgetPositionAndSize("DetailsGroupStrength", 3, 52, 74, 33)
+	XGUIEng.SetWidgetPositionAndSize("DetailsExperience", 0, 166, 77, 20)
+
+	-- export
+	assert(XGUIEng.GetWidgetID("DetailsSpeed") == 0, "DetailsSpeed already exists")
+	assert(XGUIEng.GetWidgetID("DetailsSpeed_Tooltip") == 0, "DetailsSpeed_Tooltip already exists")
+	assert(XGUIEng.GetWidgetID("DetailsSpeed_Amount") == 0, "DetailsSpeed_Amount already exists")
+	assert(XGUIEng.GetWidgetID("DetailsSpeed_Icon") == 0, "DetailsSpeed_Icon already exists")
+	assert(XGUIEng.GetWidgetID("DetailsRange") == 0, "DetailsRange already exists")
+	assert(XGUIEng.GetWidgetID("DetailsRange_Tooltip") == 0, "DetailsRange_Tooltip already exists")
+	assert(XGUIEng.GetWidgetID("DetailsRange_Amount") == 0, "DetailsRange_Amount already exists")
+	assert(XGUIEng.GetWidgetID("DetailsRange_Icon") == 0, "DetailsRange_Icon already exists")
+	assert(XGUIEng.GetWidgetID("DetailsExploration") == 0, "DetailsExploration already exists")
+	assert(XGUIEng.GetWidgetID("DetailsExploration_Tooltip") == 0, "DetailsExploration_Tooltip already exists")
+	assert(XGUIEng.GetWidgetID("DetailsExploration_Amount") == 0, "DetailsExploration_Amount already exists")
+	assert(XGUIEng.GetWidgetID("DetailsExploration_Icon") == 0, "DetailsExploration_Icon already exists")
+	assert(XGUIEng.GetWidgetID("DetailsResources") == 0, "DetailsResources already exists")
+	assert(XGUIEng.GetWidgetID("DetailsResources_Tooltip") == 0, "DetailsResources_Tooltip already exists")
+	assert(XGUIEng.GetWidgetID("DetailsResources_Amount") == 0, "DetailsResources_Amount already exists")
+	assert(XGUIEng.GetWidgetID("DetailsResources_Icon") == 0, "DetailsResources_Icon already exists")
+	assert(XGUIEng.GetWidgetID("DetailsMotivation") == 0, "DetailsMotivation already exists")
+	assert(XGUIEng.GetWidgetID("DetailsMotivation_Tooltip") == 0, "DetailsMotivation_Tooltip already exists")
+	assert(XGUIEng.GetWidgetID("DetailsMotivation_Amount") == 0, "DetailsMotivation_Amount already exists")
+	assert(XGUIEng.GetWidgetID("DetailsMotivation_Icon") == 0, "DetailsMotivation_Icon already exists")
+	assert(XGUIEng.GetWidgetID("DetailsWorktime") == 0, "DetailsWorktime already exists")
+	assert(XGUIEng.GetWidgetID("DetailsWorktime_Tooltip") == 0, "DetailsWorktime_Tooltip already exists")
+	assert(XGUIEng.GetWidgetID("DetailsWorktime_Amount") == 0, "DetailsWorktime_Amount already exists")
+	assert(XGUIEng.GetWidgetID("DetailsWorktime_bar") == 0, "DetailsWorktime_bar already exists")
+	assert(XGUIEng.GetWidgetID("DetailsWorktime_bar_bg") == 0, "DetailsWorktime_bar_bg already exists")
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Details_Generic", "DetailsSpeed", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsSpeed", 0, 84, 77, 20)
+	XGUIEng.ShowWidget("DetailsSpeed", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsSpeed", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreatePureTooltipWidgetChild("DetailsSpeed", "DetailsSpeed_Tooltip", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsSpeed_Tooltip", 0, 0, 77, 20)
+	XGUIEng.ShowWidget("DetailsSpeed_Tooltip", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsSpeed_Tooltip", 20, false, false)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsSpeed_Tooltip", function() AdvancedUI.GUITooltip_Speed() end)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("DetailsSpeed", "DetailsSpeed_Amount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsSpeed_Amount", 55, 0, 22, 20)
+	XGUIEng.ShowWidget("DetailsSpeed_Amount", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsSpeed_Amount", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsSpeed_Amount", 0, 0, 0, 0.25, 0.25)
+	XGUIEng.SetMaterialColor("DetailsSpeed_Amount", 0, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetFont("DetailsSpeed_Amount", "data\\menu\\fonts\\standardinvert10.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("DetailsSpeed_Amount", 0)
+	XGUIEng.SetText("DetailsSpeed_Amount", "99", 1)
+	XGUIEng.SetTextColor("DetailsSpeed_Amount", 134, 124, 114, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsSpeed_Amount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsSpeed_Amount", function() AdvancedUI.GUIUpdate_Speed() end)
+	XGUIEng.SetLinesToPrint("DetailsSpeed_Amount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("DetailsSpeed_Amount", 0)
+	CppLogic.UI.ContainerWidgetCreateStaticWidgetChild("DetailsSpeed", "DetailsSpeed_Icon", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsSpeed_Icon", 9, 3, 16, 16)
+	XGUIEng.ShowWidget("DetailsSpeed_Icon", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsSpeed_Icon", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsSpeed_Icon", 0, 0, 0.5, 0.5, 0.125)
+	XGUIEng.SetMaterialTexture("DetailsSpeed_Icon", 0, "data\\graphics\\textures\\gui\\i_details.png")
+	XGUIEng.SetMaterialColor("DetailsSpeed_Icon", 0, 255, 255, 255, 255)
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Details_Generic", "DetailsRange", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsRange", 0, 146, 77, 20)
+	XGUIEng.ShowWidget("DetailsRange", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsRange", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreatePureTooltipWidgetChild("DetailsRange", "DetailsRange_Tooltip", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsRange_Tooltip", 0, 0, 77, 20)
+	XGUIEng.ShowWidget("DetailsRange_Tooltip", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsRange_Tooltip", 20, false, false)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsRange_Tooltip", function() AdvancedUI.GUITooltip_Range() end)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("DetailsRange", "DetailsRange_Amount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsRange_Amount", 55, 0, 22, 20)
+	XGUIEng.ShowWidget("DetailsRange_Amount", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsRange_Amount", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsRange_Amount", 0, 0, 0, 0.25, 0.25)
+	XGUIEng.SetMaterialColor("DetailsRange_Amount", 0, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetFont("DetailsRange_Amount", "data\\menu\\fonts\\standardinvert10.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("DetailsRange_Amount", 0)
+	XGUIEng.SetText("DetailsRange_Amount", "99", 1)
+	XGUIEng.SetTextColor("DetailsRange_Amount", 134, 124, 114, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsRange_Amount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsRange_Amount", function() AdvancedUI.GUIUpdate_Range() end)
+	XGUIEng.SetLinesToPrint("DetailsRange_Amount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("DetailsRange_Amount", 0)
+	CppLogic.UI.ContainerWidgetCreateStaticWidgetChild("DetailsRange", "DetailsRange_Icon", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsRange_Icon", 9, 3, 16, 16)
+	XGUIEng.ShowWidget("DetailsRange_Icon", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsRange_Icon", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsRange_Icon", 0, 0, 0.625, 0.5, 0.125)
+	XGUIEng.SetMaterialTexture("DetailsRange_Icon", 0, "data\\graphics\\textures\\gui\\i_details.png")
+	XGUIEng.SetMaterialColor("DetailsRange_Icon", 0, 255, 255, 255, 255)
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Details_Generic", "DetailsExploration", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsExploration", 0, 100, 77, 20)
+	XGUIEng.ShowWidget("DetailsExploration", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsExploration", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreatePureTooltipWidgetChild("DetailsExploration", "DetailsExploration_Tooltip", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsExploration_Tooltip", 0, 0, 77, 20)
+	XGUIEng.ShowWidget("DetailsExploration_Tooltip", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsExploration_Tooltip", 20, false, false)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsExploration_Tooltip", function() AdvancedUI.GUITooltip_Exploration() end)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("DetailsExploration", "DetailsExploration_Amount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsExploration_Amount", 55, 0, 22, 20)
+	XGUIEng.ShowWidget("DetailsExploration_Amount", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsExploration_Amount", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsExploration_Amount", 0, 0, 0, 0.25, 0.25)
+	XGUIEng.SetMaterialColor("DetailsExploration_Amount", 0, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetFont("DetailsExploration_Amount", "data\\menu\\fonts\\standardinvert10.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("DetailsExploration_Amount", 0)
+	XGUIEng.SetText("DetailsExploration_Amount", "99", 1)
+	XGUIEng.SetTextColor("DetailsExploration_Amount", 134, 124, 114, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsExploration_Amount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsExploration_Amount", function() AdvancedUI.GUIUpdate_Exploration() end)
+	XGUIEng.SetLinesToPrint("DetailsExploration_Amount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("DetailsExploration_Amount", 0)
+	CppLogic.UI.ContainerWidgetCreateStaticWidgetChild("DetailsExploration", "DetailsExploration_Icon", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsExploration_Icon", 9, 3, 16, 16)
+	XGUIEng.ShowWidget("DetailsExploration_Icon", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsExploration_Icon", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsExploration_Icon", 0, 0, 0.375, 0.5, 0.125)
+	XGUIEng.SetMaterialTexture("DetailsExploration_Icon", 0, "data\\graphics\\textures\\gui\\i_details.png")
+	XGUIEng.SetMaterialColor("DetailsExploration_Icon", 0, 255, 255, 255, 255)
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Details_Generic", "DetailsResources", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsResources", 0, 131, 77, 20)
+	XGUIEng.ShowWidget("DetailsResources", 0)
+	CppLogic.UI.WidgetSetBaseData("DetailsResources", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreatePureTooltipWidgetChild("DetailsResources", "DetailsResources_Tooltip", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsResources_Tooltip", 0, 0, 77, 20)
+	XGUIEng.ShowWidget("DetailsResources_Tooltip", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsResources_Tooltip", 20, false, false)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsResources_Tooltip", function() AdvancedUI.GUITooltip_Resources() end)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("DetailsResources", "DetailsResources_Amount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsResources_Amount", 55, 0, 22, 20)
+	XGUIEng.ShowWidget("DetailsResources_Amount", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsResources_Amount", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsResources_Amount", 0, 0, 0, 0.25, 0.25)
+	XGUIEng.SetMaterialColor("DetailsResources_Amount", 0, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetFont("DetailsResources_Amount", "data\\menu\\fonts\\standardinvert10.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("DetailsResources_Amount", 0)
+	XGUIEng.SetText("DetailsResources_Amount", "99", 1)
+	XGUIEng.SetTextColor("DetailsResources_Amount", 134, 124, 114, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsResources_Amount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsResources_Amount", function() AdvancedUI.GUIUpdate_Resources() end)
+	XGUIEng.SetLinesToPrint("DetailsResources_Amount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("DetailsResources_Amount", 0)
+	CppLogic.UI.ContainerWidgetCreateStaticWidgetChild("DetailsResources", "DetailsResources_Icon", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsResources_Icon", 9, 3, 16, 16)
+	XGUIEng.ShowWidget("DetailsResources_Icon", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsResources_Icon", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsResources_Icon", 0, 0, 0.25, 0.5, 0.125)
+	XGUIEng.SetMaterialTexture("DetailsResources_Icon", 0, "data\\graphics\\textures\\gui\\i_details.png")
+	XGUIEng.SetMaterialColor("DetailsResources_Icon", 0, 255, 255, 255, 255)
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Details_Generic", "DetailsMotivation", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsMotivation", 0, 66, 77, 20)
+	XGUIEng.ShowWidget("DetailsMotivation", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsMotivation", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreatePureTooltipWidgetChild("DetailsMotivation", "DetailsMotivation_Tooltip", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsMotivation_Tooltip", 0, 0, 77, 20)
+	XGUIEng.ShowWidget("DetailsMotivation_Tooltip", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsMotivation_Tooltip", 20, false, false)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsMotivation_Tooltip", function() AdvancedUI.GUITooltip_Motivation() end)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("DetailsMotivation", "DetailsMotivation_Amount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsMotivation_Amount", 55, 0, 22, 20)
+	XGUIEng.ShowWidget("DetailsMotivation_Amount", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsMotivation_Amount", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsMotivation_Amount", 0, 0, 0, 0.25, 0.25)
+	XGUIEng.SetMaterialColor("DetailsMotivation_Amount", 0, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetFont("DetailsMotivation_Amount", "data\\menu\\fonts\\standardinvert10.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("DetailsMotivation_Amount", 0)
+	XGUIEng.SetText("DetailsMotivation_Amount", "99", 1)
+	XGUIEng.SetTextColor("DetailsMotivation_Amount", 134, 124, 114, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsMotivation_Amount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsMotivation_Amount", function() AdvancedUI.GUIUpdate_Motivation() end)
+	XGUIEng.SetLinesToPrint("DetailsMotivation_Amount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("DetailsMotivation_Amount", 0)
+	CppLogic.UI.ContainerWidgetCreateStaticWidgetChild("DetailsMotivation", "DetailsMotivation_Icon", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsMotivation_Icon", 9, 3, 16, 16)
+	XGUIEng.ShowWidget("DetailsMotivation_Icon", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsMotivation_Icon", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsMotivation_Icon", 0, 0, 0, 1, 1)
+	XGUIEng.SetMaterialTexture("DetailsMotivation_Icon", 0, "data\\graphics\\textures\\gui\\i_res_motiv_good.png")
+	XGUIEng.SetMaterialColor("DetailsMotivation_Icon", 0, 255, 255, 255, 255)
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Details_Generic", "DetailsWorktime", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsWorktime", 8, 50, 69, 20)
+	XGUIEng.ShowWidget("DetailsWorktime", 0)
+	CppLogic.UI.WidgetSetBaseData("DetailsWorktime", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreatePureTooltipWidgetChild("DetailsWorktime", "DetailsWorktime_Tooltip", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsWorktime_Tooltip", 0, 0, 67, 20)
+	XGUIEng.ShowWidget("DetailsWorktime_Tooltip", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsWorktime_Tooltip", 10000, false, false)
+	CppLogic.UI.WidgetOverrideTooltipFunc("DetailsWorktime_Tooltip", function() AdvancedUI.GUITooltip_WorkTime() end)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("DetailsWorktime", "DetailsWorktime_Amount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsWorktime_Amount", 0, 0, 67, 20)
+	XGUIEng.ShowWidget("DetailsWorktime_Amount", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsWorktime_Amount", 100, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsWorktime_Amount", 0, 0, 0, 0.25, 0.25)
+	XGUIEng.SetMaterialColor("DetailsWorktime_Amount", 0, 0, 0, 0, 0)
+	CppLogic.UI.WidgetSetFont("DetailsWorktime_Amount", "data\\menu\\fonts\\OnscreenNumbersSmall.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("DetailsWorktime_Amount", 2)
+	XGUIEng.SetText("DetailsWorktime_Amount", "1000/10000", 1)
+	XGUIEng.SetTextColor("DetailsWorktime_Amount", 255, 255, 255, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsWorktime_Amount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsWorktime_Amount", function() AdvancedUI.GUIUpdate_WorkTimeText() end)
+	XGUIEng.SetLinesToPrint("DetailsWorktime_Amount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("DetailsWorktime_Amount", 0)
+	CppLogic.UI.ContainerWidgetCreateProgressBarWidgetChild("DetailsWorktime", "DetailsWorktime_bar", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsWorktime_bar", 4, 5, 61, 10)
+	XGUIEng.ShowWidget("DetailsWorktime_bar", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsWorktime_bar", 10, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsWorktime_bar", 0, 0, 0, 1, 1)
+	XGUIEng.SetMaterialTexture("DetailsWorktime_bar", 0, "data\\graphics\\textures\\gui\\progress_bar_health.png")
+	XGUIEng.SetMaterialColor("DetailsWorktime_bar", 0, 0, 200, 255, 255)
+	XGUIEng.SetProgressBarValues("DetailsWorktime_bar", 100, 100)
+	CppLogic.UI.WidgetSetUpdateManualFlag("DetailsWorktime_bar", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("DetailsWorktime_bar", function() AdvancedUI.GUIUpdate_WorkTimeBar() end)
+	CppLogic.UI.ContainerWidgetCreateStaticWidgetChild("DetailsWorktime", "DetailsWorktime_bar_bg", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("DetailsWorktime_bar_bg", 0, 3, 69, 15)
+	XGUIEng.ShowWidget("DetailsWorktime_bar_bg", 1)
+	CppLogic.UI.WidgetSetBaseData("DetailsWorktime_bar_bg", 0, false, false)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("DetailsWorktime_bar_bg", 0, 0, 0, 1, 1)
+	XGUIEng.SetMaterialTexture("DetailsWorktime_bar_bg", 0, "data\\graphics\\textures\\gui\\progress_bar_health_bg.png")
+	XGUIEng.SetMaterialColor("DetailsWorktime_bar_bg", 0, 255, 255, 255, 255)
+	CppLogic.UI.WidgetSetTooltipData("DetailsSpeed_Tooltip", "TooltipBottom", true, true)
+	CppLogic.UI.WidgetSetTooltipData("DetailsRange_Tooltip", "TooltipBottom", true, true)
+	CppLogic.UI.WidgetSetTooltipData("DetailsExploration_Tooltip", "TooltipBottom", true, true)
+	CppLogic.UI.WidgetSetTooltipData("DetailsResources_Tooltip", "TooltipBottom", true, true)
+	CppLogic.UI.WidgetSetTooltipData("DetailsMotivation_Tooltip", "TooltipBottom", true, true)
+	CppLogic.UI.WidgetSetTooltipData("DetailsWorktime_Tooltip", "TooltipBottom", true, true)
+end
+
+function AdvancedUI.InitProductionQueueUI()
+	assert(XGUIEng.GetWidgetID("ProductionQueue") == 0, "ProductionQueue already exists")
+	assert(XGUIEng.GetWidgetID("ProductionQueueEntry") == 0, "ProductionQueueEntry already exists")
+	assert(XGUIEng.GetWidgetID("ProductionQueueAmount") == 0, "ProductionQueueAmount already exists")
+	assert(XGUIEng.GetWidgetID("ProductionQueueBar") == 0, "ProductionQueueBar already exists")
+	assert(XGUIEng.GetWidgetID("ProductionQueueButton") == 0, "ProductionQueueButton already exists")
+	assert(XGUIEng.GetWidgetID("ProductionQueueScroll") == 0, "ProductionQueueScroll already exists")
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("Normal", "ProductionQueue", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("ProductionQueue", 680, 105, 300, 400)
+	XGUIEng.ShowWidget("ProductionQueue", 1)
+	CppLogic.UI.WidgetSetBaseData("ProductionQueue", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreateContainerWidgetChild("ProductionQueue", "ProductionQueueEntry", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("ProductionQueueEntry", 0, 0, 16, 16)
+	XGUIEng.ShowWidget("ProductionQueueEntry", 1)
+	CppLogic.UI.WidgetSetBaseData("ProductionQueueEntry", 0, false, false)
+	CppLogic.UI.ContainerWidgetCreateStaticTextWidgetChild("ProductionQueueEntry", "ProductionQueueAmount", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("ProductionQueueAmount", 0, 0, 16, 16)
+	XGUIEng.ShowWidget("ProductionQueueAmount", 1)
+	CppLogic.UI.WidgetSetBaseData("ProductionQueueAmount", 0, false, true)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueAmount", 0, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueAmount", 0, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetFont("ProductionQueueAmount", "data\\menu\\fonts\\OnscreenNumbersSmall.met")
+	CppLogic.UI.WidgetSetStringFrameDistance("ProductionQueueAmount", 0)
+	XGUIEng.SetText("ProductionQueueAmount", "55", 1)
+	XGUIEng.SetTextColor("ProductionQueueAmount", 255, 240, 0, 255)
+	CppLogic.UI.WidgetSetUpdateManualFlag("ProductionQueueAmount", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("ProductionQueueAmount", function() AdvancedUI.ProdQueueUpdateAmount() end)
+	XGUIEng.SetLinesToPrint("ProductionQueueAmount", 0, 0)
+	CppLogic.UI.StaticTextWidgetSetLineDistanceFactor("ProductionQueueAmount", 0)
+	CppLogic.UI.ContainerWidgetCreateProgressBarWidgetChild("ProductionQueueEntry", "ProductionQueueBar", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("ProductionQueueBar", 0, 14, 16, 2)
+	XGUIEng.ShowWidget("ProductionQueueBar", 1)
+	CppLogic.UI.WidgetSetBaseData("ProductionQueueBar", 0, false, true)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueBar", 0, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueBar", 0, 0, 0, 0, 255)
+	XGUIEng.SetProgressBarValues("ProductionQueueBar", 50, 100)
+	CppLogic.UI.WidgetSetUpdateManualFlag("ProductionQueueBar", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("ProductionQueueBar", function() AdvancedUI.ProdQueueUpdateBar() end)
+	CppLogic.UI.ContainerWidgetCreateGFXButtonWidgetChild("ProductionQueueEntry", "ProductionQueueButton", nil)
+	CppLogic.UI.WidgetSetPositionAndSize("ProductionQueueButton", 0, 0, 16, 16)
+	XGUIEng.ShowWidget("ProductionQueueButton", 1)
+	CppLogic.UI.WidgetSetBaseData("ProductionQueueButton", 0, false, false)
+	XGUIEng.DisableButton("ProductionQueueButton", 0)
+	XGUIEng.HighLightButton("ProductionQueueButton", 0)
+	CppLogic.UI.ButtonOverrideActionFunc("ProductionQueueButton", function() AdvancedUI.ProdQueueActionButton() end)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueButton", 0, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueButton", 0, 255, 255, 255, 255)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueButton", 1, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueButton", 1, 255, 255, 255, 255)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueButton", 2, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueButton", 2, 255, 255, 255, 255)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueButton", 3, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueButton", 3, 255, 255, 255, 255)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueButton", 4, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueButton", 4, 255, 255, 255, 255)
+	CppLogic.UI.WidgetOverrideTooltipFunc("ProductionQueueButton", function() AdvancedUI.ProdQueueTooltipButton() end)
+	CppLogic.UI.WidgetMaterialSetTextureCoordinates("ProductionQueueButton", 10, 0, 0, 1, 1)
+	XGUIEng.SetMaterialColor("ProductionQueueButton", 10, 255, 255, 255, 0)
+	CppLogic.UI.WidgetSetUpdateManualFlag("ProductionQueueButton", false)
+	CppLogic.UI.WidgetOverrideUpdateFunc("ProductionQueueButton", function() AdvancedUI.ProdQueueUpdateButton() end)
+	CppLogic.UI.ContainerWidgetCreateCustomWidgetChild("ProductionQueue", "ProductionQueueScroll", "CppLogic::Mod::UI::AutoScrollCustomWidget", nil, 2, 2, 0, 0, 0, 0, "",
+		"ProductionQueueEntry")
+	CppLogic.UI.WidgetSetPositionAndSize("ProductionQueueScroll", 0, 0, 300, 400)
+	XGUIEng.ShowWidget("ProductionQueueScroll", 1)
+	CppLogic.UI.WidgetSetBaseData("ProductionQueueScroll", 0, false, true)
+	CppLogic.UI.WidgetSetTooltipData("ProductionQueueButton", "TooltipBottom", true, true)
+
+
+	AdvancedUI.ProdQueueScroll:Setup()
+	AdvancedUI.ProdQueueReInit()
+
+	AdvancedUI.ExtractTitleBuffer = {}
+
+	XGUIEng.ShowWidget("ProductionQueue", ModLoader.AdvancedUI.Settings.ProductionQueue and 1 or 0)
+	if GUI.GetSelectedEntity() ~= 0 and AdvancedUI.GUIUpdate_SelectionGenericBackup then
+		GUIUpdate_SelectionGeneric()
+	end
+end
+
 function AdvancedUI.Init()
 	GUIAction_UpdateMultiSelectionContainer = AdvancedUI.GUIAction_UpdateMultiSelectionContainer
 	AdvancedUI.GUIUpdate_MinimapInDiplomacyMenuOrig = GUIUpdate_MinimapInDiplomacyMenu
 	GUIUpdate_MinimapInDiplomacyMenu = AdvancedUI.GUIUpdate_MinimapInDiplomacyMenu
 	AdvancedUI.InitMarketOverrides()
+
+	AdvancedUI.GUIUpdate_SelectionGenericBackup = GUIUpdate_SelectionGeneric
+	GUIUpdate_SelectionGeneric = AdvancedUI.GUIUpdate_SelectionGeneric
+	GUIUpate_DetailsHealthBar = AdvancedUI.GUIUpate_DetailsHealthBar
+	GUIUpdate_DetailsHealthPoints = AdvancedUI.GUIUpdate_DetailsHealthPoints
+	AdvancedUI.GUIUpdate_AverageMotivation = GUIUpdate_AverageMotivation
+	AdvancedUI.GameCallback_OnBuildingConstructionComplete = GameCallback_OnBuildingConstructionComplete
+	GameCallback_OnBuildingConstructionComplete = AdvancedUI.OnBuildingConstructionComplete
+	function GUIUpdate_AverageMotivation()
+		AdvancedUI.GUIUpdate_AverageMotivation()
+		if ModLoader.AdvancedUI.Settings.RangeMarker then
+			AdvancedUI.RangeMarker.Show()
+		end
+	end
+
+	AdvancedUI.GameCallback_OnCannonConstructionCompleteOrig = GameCallback_OnCannonConstructionComplete
+	GameCallback_OnCannonConstructionComplete = AdvancedUI.OnCannonConstructionComplete
+
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_RESEARCH_STARTED, nil, "AdvancedUI.OnResearchStart", 1)
+	Trigger.RequestTriggerBackup(Events.LOGIC_EVENT_RESEARCH_DONE, nil, "AdvancedUI.OnResearchDone", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_RESEARCH_CANCELED, nil, "AdvancedUI.OnResearchDone", 1)
+	Trigger.RequestTriggerBackup(Events.LOGIC_EVENT_ENTITY_CREATED, nil, "AdvancedUI.OnEntityCreated", 1)
+	Trigger.RequestTriggerBackup(Events.LOGIC_EVENT_ENTITY_DESTROYED, nil, "AdvancedUI.EventRemoveId", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_UPGRADE_STARTED, nil, "AdvancedUI.OnUpgradeStarted", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_UPGRADE_CANCELED, nil, "AdvancedUI.EventRemoveId", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_TRAINING_START, nil, "AdvancedUI.OnTrainingStart", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_TRAINING_COMPLETE, nil, "AdvancedUI.EventRemoveId1", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_CANNON_CONSTRUCTION_STARTED, nil, "AdvancedUI.OnCannonStart", 1)
+	Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_SERF_BOUGHT, nil, "AdvancedUI.OnBuySerf", 1)
+	Trigger.RequestTriggerBackup(Events.LOGIC_EVENT_EVERY_TURN, nil, "AdvancedUI.ClearLeftSerfs", 1)
+
 	AdvancedUI.InitUI()
 	return true
 end
@@ -1281,7 +3928,7 @@ function AdvancedUI.InitUI()
 	CppLogic.UI.WidgetSetUpdateManualFlag("DiplomacyWindowResDropdown_Scrollable", false)
 	CppLogic.UI.WidgetOverrideUpdateFunc("DiplomacyWindowResDropdown_Scrollable", function() AdvancedUI.GUIUpdate_DiplomacySelectResType() end)
 	CppLogic.UI.ContainerWidgetCreateCustomWidgetChild("DiplomacyWindowResDropdown", "DiplomacyWindowResDropdown_Scroll", "CppLogic::Mod::UI::AutoScrollCustomWidget", nil, 1, 0, 0,
-		0, 0, 0, "", "DiplomacyWindowResDropdown_Scrollable")
+													   0, 0, 0, "", "DiplomacyWindowResDropdown_Scrollable")
 	CppLogic.UI.WidgetSetPositionAndSize("DiplomacyWindowResDropdown_Scroll", 0, 0, 160, 100)
 	XGUIEng.ShowWidget("DiplomacyWindowResDropdown_Scroll", 1)
 	CppLogic.UI.WidgetSetBaseData("DiplomacyWindowResDropdown_Scroll", 0, false, false)
@@ -1430,7 +4077,7 @@ function AdvancedUI.InitUI()
 	CppLogic.UI.WidgetSetUpdateManualFlag("DiplomacyWindowPlayerSelect", false)
 	CppLogic.UI.WidgetOverrideUpdateFunc("DiplomacyWindowPlayerSelect", function() AdvancedUI.GUIUpdate_SelectPlayer() end)
 	CppLogic.UI.ContainerWidgetCreateCustomWidgetChild("DiplomacyWindowPlayer", "DiplomacyWindowPlayerMPResourceAmount", "CppLogic::Mod::UI::TextInputCustomWidget", nil, 4, 0, 0, 0,
-		-1073741824, 100, "", "")
+													   -1073741824, 100, "", "")
 	CppLogic.UI.WidgetSetPositionAndSize("DiplomacyWindowPlayerMPResourceAmount", 610, 5, 120, 31)
 	XGUIEng.ShowWidget("DiplomacyWindowPlayerMPResourceAmount", 1)
 	CppLogic.UI.WidgetSetBaseData("DiplomacyWindowPlayerMPResourceAmount", 0, false, false)
@@ -1505,7 +4152,7 @@ function AdvancedUI.InitUI()
 	XGUIEng.SetMaterialTexture("DiplomacyWindowPlayerOpponentState", 0, "graphics\\textures\\gui\\window_status_hostile.png")
 	XGUIEng.SetMaterialColor("DiplomacyWindowPlayerOpponentState", 0, 255, 255, 255, 255)
 	CppLogic.UI.ContainerWidgetCreateCustomWidgetChild("DiplomacyWindowPlayers", "DiplomacyWindowScroll", "CppLogic::Mod::UI::AutoScrollCustomWidget", nil, 0, 0, 0, 0, 0, 0, "",
-		"DiplomacyWindowPlayer")
+													   "DiplomacyWindowPlayer")
 	CppLogic.UI.WidgetSetPositionAndSize("DiplomacyWindowScroll", 0, 0, 900, 414)
 	XGUIEng.ShowWidget("DiplomacyWindowScroll", 1)
 	CppLogic.UI.WidgetSetBaseData("DiplomacyWindowScroll", 0, false, false)
@@ -1557,8 +4204,14 @@ function AdvancedUI.InitUI()
 	AdvancedUI.InitMarketUI()
 
 	AdvancedUI.ExtractTitleBuffer = {}
+
+	if ModLoader.AdvancedUI.Settings.EntityStats then
+		AdvancedUI.InitStatWidgets()
+	end
+	AdvancedUI.InitProductionQueueUI()
 end
 
 CppLogic.API.EnableScriptTriggerEval(true)
+CppLogic.Logic.EnableResourceTriggers(true)
 Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_MAP_STARTED, nil, "AdvancedUI.Init", 1)
 Trigger.RequestTriggerBackup(Events.CPPLOGIC_EVENT_ON_SAVEGAME_LOADED, nil, "AdvancedUI.InitUI", 1)
