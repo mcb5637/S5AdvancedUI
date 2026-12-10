@@ -45,6 +45,7 @@ function SaveList.MinimizeName(_string)
 end
 
 ---@return MapListSave[] invalid
+---@diagnostic disable-next-line: duplicate-set-field
 function SaveList.Init()
 	---@type MapListSave[]
 	SaveList.SaveGameTable = {}
