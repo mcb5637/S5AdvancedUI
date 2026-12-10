@@ -50,6 +50,7 @@ function AdvancedUI.OnNameInputChanged()
 
 end
 
+---@return string
 function AdvancedUI.CreateSaveName()
 	local name = Framework.GetCurrentMapName()
 	local t, cn = Framework.GetCurrentMapTypeAndCampaignName()
@@ -144,6 +145,8 @@ function AdvancedUI.FilterLoad(filter)
 	XGUIEng.ShowWidget("MainMenuLoad_FilterClear", filter == "" and 0 or 1)
 end
 
+---@param txt string
+---@param widget number
 function AdvancedUI.OnMarketInputChanged(txt, widget)
 	local rt = XGUIEng.GetBaseWidgetUserVariable(widget, 0)
 	local num = tonumber(txt)
@@ -266,6 +269,7 @@ function AdvancedUI.InitMarketOverrides()
 	end
 
 	AdvancedUI.GUAction_MarketAcceptDeal = GUAction_MarketAcceptDeal
+	---@param selltype number
 	function GUAction_MarketAcceptDeal(selltype)
 		if XGUIEng.IsModifierPressed(Keys.ModifierControl) == 1 then
 			local markets = {}
@@ -316,6 +320,12 @@ function AdvancedUI.GUIAction_UpdateMultiSelectionContainer()
 	AdvancedUI.MultiselectionScroll:SetDataToScrollOver(s)
 end
 
+---@param rt number
+---@return string textureName
+---@return number x
+---@return number y
+---@return number w
+---@return number h
 function AdvancedUI.GetResIcon(rt)
 	if rt == ResourceType.Gold or rt == ResourceType.GoldRaw then
 		return "graphics\\textures\\gui\\i_res_gold_large", 0.0625, 0, 0.875, 0.71875
@@ -334,6 +344,8 @@ function AdvancedUI.GetResIcon(rt)
 	end
 end
 
+---@param rt number
+---@return string
 function AdvancedUI.GetResIconString(rt)
 	local iconid, texX, texY, texW, texH = AdvancedUI.GetResIcon(rt)
 	if iconid == "" then
@@ -596,6 +608,8 @@ function AdvancedUI.GUIUpdate_DiplomacyPlayerName()
 end
 
 ---@diagnostic disable-next-line: duplicate-set-field
+---@param p number
+---@return boolean
 function AdvancedUI.ShowResDonation(p)
 	return XNetwork.Manager_DoesExist() == 1
 end
@@ -623,23 +637,32 @@ function AdvancedUI.GUIAction_DiplomacyResType()
 	end
 end
 
+AdvancedUI.ResTypeNameSTT = {
+	[ResourceType.Gold] = "InGameMessages/GUI_NameMoney",
+	[ResourceType.Stone] = "InGameMessages/GUI_NameStone",
+	[ResourceType.Iron] = "InGameMessages/GUI_NameIron",
+	[ResourceType.Sulfur] = "InGameMessages/GUI_NameSulfur",
+	[ResourceType.Clay] = "InGameMessages/GUI_NameClay",
+	[ResourceType.Wood] = "InGameMessages/GUI_NameWood",
+}
+
+---@param rt number
+---@return string
 function AdvancedUI.GetTextByResType(rt)
-	local name = ""
-	if rt == ResourceType.Gold then
-		name = "InGameMessages/GUI_NameMoney"
-	elseif rt == ResourceType.Stone then
-		name = "InGameMessages/GUI_NameStone"
-	elseif rt == ResourceType.Iron then
-		name = "InGameMessages/GUI_NameIron"
-	elseif rt == ResourceType.Sulfur then
-		name = "InGameMessages/GUI_NameSulfur"
-	elseif rt == ResourceType.Clay then
-		name = "InGameMessages/GUI_NameClay"
+	local r = AdvancedUI.ResTypeNameSTT[rt]
+	if not r then
+		local n = tostring(rt)
+		for k, v in pairs(ResourceType) do
+			if v == rt then
+				n = k
+				break
+			end
+		end
+		r = "@center|"..n
 	else
-		name = "InGameMessages/GUI_NameWood"
+		r = "@center|"..XGUIEng.GetStringTableText(r)
 	end
-	name = "@center|"..XGUIEng.GetStringTableText(name)
-	return name
+	return r
 end
 
 function AdvancedUI.GUIUpdate_DiplomacyResType()
