@@ -4,28 +4,28 @@
 	<ScriptPath>Data/ModPack/AdvancedUI/ScriptLoader.lua</ScriptPath>
 	<MainmenuPath>Data/ModPack/AdvancedUI/MainmenuLoader.lua</MainmenuPath>
 	<Version>1.0.0</Version>
-	<Description>Advanced UI</Description>
+	<Description>AdvancedUI_MainMenu/Desc</Description>
 	<Override>Bugfixes</Override>
 	<Settings>
 		<Key>EntityStats</Key>
-		<Name>@center|Statistics</Name>
-		<Tooltip>Show extra unit statistics like Exploration and Refiner rates.</Tooltip>
+		<Name>AdvancedUI_MainMenu/stat</Name>
+		<Tooltip>AdvancedUI_MainMenu/statTT</Tooltip>
 		<Options>true</Options>
 		<Options>false</Options>
 		<UI>true</UI>
 	</Settings>
 	<Settings>
 		<Key>RangeMarker</Key>
-		<Name>@center|Range Markers</Name>
-		<Tooltip>Mark units maximum range in the world.</Tooltip>
+		<Name>AdvancedUI_MainMenu/mark</Name>
+		<Tooltip>AdvancedUI_MainMenu/markTT</Tooltip>
 		<Options>true</Options>
 		<Options>false</Options>
 		<UI>true</UI>
 	</Settings>
 	<Settings>
 		<Key>ProductionQueue</Key>
-		<Name>@center|Global Queue</Name>
-		<Tooltip>Show global production queue</Tooltip>
+		<Name>AdvancedUI_MainMenu/prod</Name>
+		<Tooltip>AdvancedUI_MainMenu/prodTT</Tooltip>
 		<Options>true</Options>
 		<Options>false</Options>
 		<UI>true</UI>
@@ -36,4 +36,5 @@
 	<KeepArchive>false</KeepArchive>
 	<UserRequestable>true</UserRequestable>
 	<ScriptLib>false</ScriptLib>
+	<DescriptionUseSTT>true</DescriptionUseSTT>
 </root>
